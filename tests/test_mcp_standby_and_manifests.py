@@ -76,6 +76,9 @@ class McpStandbyAndManifestTests(unittest.TestCase):
 
         actor_json = json.loads((ROOT / ".actor" / "actor.json").read_text(encoding="utf-8"))
         self.assertLessEqual(len(actor_json["title"]), 63)
+        self.assertLessEqual(len(actor_json["seoTitle"]), 60)
+        self.assertLessEqual(len(actor_json["seoDescription"]), 155)
+        self.assertTrue(actor_json["seoDescription"].endswith("."))
         self.assertEqual(actor_json["defaultRunOptions"]["memoryMbytes"], 256)
         self.assertTrue(actor_json["usesStandbyMode"])
         self.assertEqual(actor_json["webServerMcpPath"], "/mcp")
@@ -84,6 +87,14 @@ class McpStandbyAndManifestTests(unittest.TestCase):
         example_input = json.loads((ROOT / ".actor" / "example_run_input.json").read_text(encoding="utf-8"))
         for k, v in example_input.items():
             self.assertEqual(input_schema["properties"][k]["default"], v)
+        self.assertTrue(input_schema["properties"]["includeChurnRadar"]["default"])
+        self.assertEqual(input_schema["properties"]["maxReviewsPerApp"]["default"], 300)
+        self.assertEqual(input_schema["properties"]["maxReviewsPerApp"]["prefill"], 300)
+        self.assertEqual(input_schema["properties"]["minSamplePerVersion"]["default"], 30)
+
+        readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("https://github.com/tuan10208-prog/app-release-churn-radar-mcp/blob/main/LICENSE", readme_text)
+        self.assertNotIn("](LICENSE)", readme_text)
 
         smoke_apps = json.loads((ROOT / ".actor" / "smoke_apps.json").read_text(encoding="utf-8"))
         self.assertEqual(len(smoke_apps["apps"]), 5)

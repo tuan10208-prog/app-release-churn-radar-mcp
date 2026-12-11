@@ -35,18 +35,80 @@ _PRE_NEGATOR_RE = re.compile(
 
 # Post-negators appearing shortly after a problem noun inside the same clause.
 _POST_NEGATOR_RE = re.compile(
-    r"^(?:\s*-?\s*free\b|\s+(?:is|are|was|were)?\s*(?:gone|fixed|resolved|solved|stopped)\b|"
-    r"\s+(?:issues?|problems?)\s+(?:fixed|resolved|gone)\b)",
+    r"^(?:\s*-?\s*free\b|"
+    r"(?:\s+(?:issues?|problems?|bugs?|glitches?|errors?))?"
+    r"(?:\s+(?:is|are|was|were|has\s+been|have\s+been|seems?))?"
+    r"(?:\s+(?:now|finally|already|completely|totally|all))?"
+    r"\s+(?:gone|fixed|resolved|solved|stopped|fine)\b)",
     re.IGNORECASE,
 )
 
-# Guard phrases indicating smooth operation rather than failure in the same clause.
-_SMOOTH_OP_RE = re.compile(
-    r"\b(?:no\s+(?:issues?|problems?|trouble|bugs?|glitches?|errors?)|"
-    r"never\s+(?:fails?|failed)|works?\s+(?:fine|great|well|perfectly|smoothly|seamlessly)|"
-    r"without\s+(?:any\s+)?(?:issues?|problems?|trouble|errors?))\b",
+# Past-habit or explicit resolution prefix immediately governing a problem predicate (negates even inherently_negative rules).
+_PAST_HABIT_PREFIX_RE = re.compile(
+    r"\b(?:used\s+to|previously|formerly)\s+"
+    r"(?:(?:always|constantly|frequently|often|randomly|sometimes|just|really|so|very|too|be|get|have)\s+){0,2}$",
     re.IGNORECASE,
 )
+_PRE_FIXED_PREFIX_RE = re.compile(
+    r"\b(?:fixed|resolved|solved|eliminated|stopped)(?:\s+(?:the|all|my|this|that|those))?\s+$",
+    re.IGNORECASE,
+)
+
+# Guard phrases indicating smooth or resolved operation rather than active failure in the same clause.
+_SMOOTH_OP_RE = re.compile(
+    r"\b(?:no\s+(?:issues?|problems?|trouble|bugs?|glitches?|errors?)|"
+    r"never\s+(?:fails?|failed)|works?\s+(?:fine|great|well|perfectly|smoothly|seamlessly)(?:\s+now)?|"
+    r"without\s+(?:any\s+)?(?:issues?|problems?|trouble|errors?)|"
+    r"(?:the\s+)?(?:app|it|everything)\s+is\s+now\s+(?:fine|fixed|resolved|working|great|good|ok|okay)|"
+    r"is\s+now\s+(?:fixed|resolved|fine)|now\s+(?:fixed|resolved))\b",
+    re.IGNORECASE,
+)
+
+# Review-level resolution banners (e.g. "(AS OF DEC 9TH, THE APP IS NOW FINE) ..." or "UPDATE: fixed now! ...")
+# and closing resolution clauses ("... now fixed!").
+_OPENING_RESOLVED_BANNER_RE = re.compile(
+    r"^\s*(?:\([^()]{0,90}\b(?:(?:the\s+)?app\s+is\s+(?:now\s+)?fine|is\s+now\s+(?:fine|fixed|resolved|working)|"
+    r"now\s+(?:fixed|resolved)|fixed\s+now|all\s+fixed)\b[^()]*\)|"
+    r"(?:update|edit)\s*[:\-]\s*(?:(?!(?:\bbut\b|\bhowever\b))[^.!?\n]){0,90}?"
+    r"\b(?:(?:the\s+)?app\s+is\s+(?:now\s+)?fine|"
+    r"is\s+now\s+(?:fine|fixed|resolved|working)|now\s+(?:fixed|resolved)|fixed\s+now|all\s+fixed|"
+    r"fixed\s+(?:it|the\s+\w+)|issue\s+(?:is\s+)?resolved)\b)",
+    re.IGNORECASE,
+)
+_CONTRASTIVE_CONTINUATION_RE = re.compile(
+    r"^\s*[,;.\-!]*\s*\b(?:but|however|except|although|though|yet|still)\b",
+    re.IGNORECASE,
+)
+_CLOSING_RESOLVED_CLAUSE_RE = re.compile(
+    r"\b(?:now\s+(?:fixed|resolved)|fixed\s+now|all\s+fixed(?:\s+now)?|"
+    r"(?:the\s+)?(?:app|it|everything|issue|problem|bug)\s+(?:is|has\s+been)\s+(?:now\s+|finally\s+)?(?:fine|fixed|resolved|solved))\b",
+    re.IGNORECASE,
+)
+_UNRESOLVED_QUALIFIER_RE = re.compile(
+    r"\b(?:still|not\s+fixed|isn'?t\s+fixed|aren'?t\s+fixed|never\s+fixed|not\s+resolved)\b",
+    re.IGNORECASE,
+)
+
+# Glowing praise & free-tier comparison guards so 5-star fan reviews ("I love Spotify! Regular version has ads...")
+# do not false-positive as churn complaints.
+_GLOWING_PRAISE_RE = re.compile(
+    r"\b(?:i\s+love|love\s+(?:this|the|it|spotify|using)|best\s+app|amazing(?:\s+app)?|awesome(?:\s+app)?|"
+    r"fantastic|excellent|flawless(?:ly)?|works?\s+(?:great|perfectly|flawlessly)|"
+    r"5\s*stars?|five\s*stars?|highly\s+recommend|favou?rite\s+app)\b",
+    re.IGNORECASE,
+)
+_FREE_TIER_CAVEAT_CLAUSE_RE = re.compile(
+    r"\b(?:regular|free|basic|standard|non[-\s]?premium)\s+(?:version|tier|plan|app|spotify|account|mode)\b",
+    re.IGNORECASE,
+)
+_PREMIUM_PRAISE_RE = re.compile(
+    r"\b(?:(?:premium|pro|plus|paid(?:\s+version)?)\s+(?:is|works?)\s+"
+    r"(?:so\s+|really\s+|very\s+|totally\s+|well\s+)?(?:great|amazing|awesome|fantastic|perfect|worth(?:\s+it)?|good|nice|ad[-\s]?free)|"
+    r"worth\s+every\s+penny)\b",
+    re.IGNORECASE,
+)
+
+_AD_NOUN_TOKEN = r"(?:ads?|adds|adverts?|advertisements?|commercials?|pop[\s-]?ups?)(?!\s*(?:-?\s*free|block\w*))\b"
 
 # Unambiguous ASCII non-English tokens across ES/PT/FR/DE/ID/TL/VI.
 _NON_ENGLISH_STRONG_MARKERS: frozenset[str] = frozenset(
@@ -97,14 +159,14 @@ _CATEGORY_RULES: dict[str, tuple[_PatternRule, ...]] = {
     "auth_login": (
         _PatternRule(re.compile(r"\b(?:can't|cannot|unable\s+to|won't\s+let\s+me|failed\s+to)\s+(?:log\s*in(?:to)?|sign\s*in(?:to)?|authenticate|verify)\b", re.I), 3, True),
         _PatternRule(re.compile(r"\b(?:keeps?\s+logging\s+(?:me\s+)?out|logged\s+(?:me\s+)?out|log(?:s|ged)?\s+out\s+(?:constantly|randomly|every))\b", re.I), 3, True),
-        _PatternRule(re.compile(r"\b(?:login|sign[\s-]?in|2fa|two[\s-]?factor|otp|verification\s+code|passkey|sso|oauth|password\s+reset|biometric|face\s*id)\s+(?:broken|bug|error|issue|fails?|failed|loop|stuck|not\s+working)\b", re.I), 3),
+        _PatternRule(re.compile(r"\b(?:login|sign[\s-]?in|2fa|two[\s-]?factor|otp|verification\s+code|passkey|sso|oauth|password\s+reset|biometric|face\s*id)\s+(?:(?:is|are|was|were|still)\s+)?(?:broken|bug|error|issue|fails?|failed|loop|stuck|not\s+working)\b", re.I), 3),
         _PatternRule(re.compile(r"\b(?:locked\s+out\s+of\s+(?:my\s+)?account|account\s+(?:locked|suspended|inaccessible)|login\s+loop|stuck\s+on\s+(?:login|sign[\s-]?in)|invalid\s+session|session\s+expired)\b", re.I), 3),
     ),
     "billing_paywall": (
         _PatternRule(re.compile(r"\b(?:charged\s+(?:twice|multiple|after\s+cancel)|double[\s-]?charged|unauthorized\s+charge|scam\s+subscription|stole\s+my\s+money|won't\s+(?:refund|cancel)|unable\s+to\s+cancel|can't\s+cancel)\b", re.I), 3, True),
-        _PatternRule(re.compile(r"\b(?:paywall(?:ed)?|behind\s+a\s+paywall|subscription\s+(?:required|forced|trap|broken|not\s+recognized)|restore\s+purchase(?:s)?\s+(?:failed|broken|doesn't\s+work)|can't\s+restore\s+purchase)\b", re.I), 3, True),
+        _PatternRule(re.compile(r"\b(?:paywall(?:ed)?|behind\s+(?:a\s+|the\s+)?(?:\w+\s+)?paywalls?|subscription\s+(?:required|forced|trap|broken|not\s+recognized)|restore\s+purchase(?:s)?\s+(?:failed|broken|doesn't\s+work)|can't\s+restore\s+purchase)\b", re.I), 3, True),
         _PatternRule(re.compile(r"\b(?:overpriced|price\s+hike|tripled\s+the\s+price|cancelled?\s+but\s+still\s+charged|forced\s+to\s+pay|greedy\s+monetization|free\s+tier\s+gutted)\b", re.I), 3),
-        _PatternRule(re.compile(r"\b(?:billing\s+(?:error|issue|bug)|payment\s+(?:failed|error|declined)|auto[\s-]?renew(?:ed)?\s+without)\b", re.I), 2),
+        _PatternRule(re.compile(r"\b(?:billing\s+(?:error|issue|bug)|payment\s+(?:failed|errors?|declined)|auto[\s-]?renew(?:ed)?\s+without)\b", re.I), 2),
     ),
     "ads_ux": (
         _PatternRule(re.compile(r"\b(?:too\s+many\s+ads|full\s+of\s+ads|non[\s-]?stop\s+ads|constant\s+ads|unskippable\s+ads?|forced\s+ads?|intrusive\s+ads?|ad\s+spam|pop[\s-]?up\s+ads?|video\s+ads?\s+every)\b", re.I), 3),
@@ -122,7 +184,7 @@ _CATEGORY_RULES: dict[str, tuple[_PatternRule, ...]] = {
         _PatternRule(re.compile(r"\b(?:offline\s+(?:mode|downloads?)\s+(?:broken|gone|stopped|not\s+working)|not\s+saving|changes\s+disappear(?:ed)?)\b", re.I), 3, True),
     ),
     "feature_removal": (
-        _PatternRule(re.compile(r"\b(?:remov(?:e[sd]?|ing)\s+(?!(?:the\s+|these\s+|those\s+|all\s+|all\s+the\s+)?(?:ads?|adverts?|advertisements?|commercials?|pop[\s-]?ups?)\b)(?:the\s+|my\s+)?[a-z0-9_\s]{2,25}|took\s+away|got\s+rid\s+of|stripped\s+out|deprecated|dropped\s+support\s+for|no\s+longer\s+(?:has|have|supports?|works?\s+with|allows?|available|offered|included|possible|there))\b", re.I), 3, True),
+        _PatternRule(re.compile(r"\b(?:remov(?:e[sd]?|ing)\s+(?!(?:[a-z0-9'-]+\s+){0,5}" + _AD_NOUN_TOKEN + r")(?:the\s+|my\s+)?[a-z0-9_\s]{2,25}|(?:took\s+away|got\s+rid\s+of)(?!\s+(?:[a-z0-9'-]+\s+){0,5}" + _AD_NOUN_TOKEN + r")|stripped\s+out|deprecated|dropped\s+support\s+for|no\s+longer\s+(?:has|have|supports?|works?\s+with|allows?|available|offered|included|possible|there))\b", re.I), 3, True),
         _PatternRule(re.compile(r"\b(?:ruined\s+with\s+(?:the\s+)?(?:new|latest)\s+update|downgrade(?:d)?\s+in\s+(?:new|latest)\s+update|bring\s+back\s+(?:the\s+)?(?:old|classic)|missing\s+(?:old|previous)\s+feature|broke\s+(?:what\s+worked|existing\s+features?))\b", re.I), 3),
     ),
 }
@@ -146,6 +208,8 @@ _EXTRA_RULES: dict[str, tuple[_PatternRule, ...]] = {
         _PatternRule(re.compile(r"\b(?:two[\s-]?factor|2fa|otp|mfa)\s+(?:code\s+|sms\s+)?(?:fails?|failed|never|doesn'?t|not\s+work)", re.I), 3, True),
         _PatternRule(re.compile(r"\bsays?\s+(?:my\s+)?(?:password|credentials?|login|pin)\s+(?:is\s+)?(?:wrong|incorrect|invalid)\b|\binvalid\s+(?:credentials?|password|login)\b|\b(?:wrong|incorrect)\s+password\b", re.I), 3),
         _PatternRule(re.compile(r"\b(?:login|sign[\s-]?in)\s+(?:screen|page)\s+(?:loads?\s+forever|spins?|hangs?|freez\w+|never\s+loads?|is\s+stuck|keeps\s+loading|won't\s+load)", re.I), 3, True),
+        _PatternRule(re.compile(r"\b(?:human\s+verification|stuck\s+(?:on|with|at|in)\s+(?:the\s+)?(?:human\s+|account\s+|email\s+|phone\s+|security\s+|robot\s+)?verification|(?:verification|verify)\s+(?:loop|stuck|impossible)|captcha)\b", re.I), 3),
+        _PatternRule(re.compile(r"\b(?:can'?t|cannot|couldn'?t|unable\s+to|won'?t\s+let\s+me)\s+(?:pass|solve|complete|get\s+past)\s+(?:the\s+)?(?:captcha|human\s+verification|verification)\b", re.I), 3, True),
     ),
     "billing_paywall": (
         _PatternRule(re.compile(r"\b(?:charged|billed)\s+(?:me\s+)?(?:for\s+)?(?:an?\s+)?(?:full\s+|whole\s+)?(?:year|month|\$\s?\d[\d.,]*|again|twice|double|after|even|without|unexpectedly)\b", re.I), 3),
@@ -153,9 +217,26 @@ _EXTRA_RULES: dict[str, tuple[_PatternRule, ...]] = {
         _PatternRule(re.compile(r"\b(?:needs?|requires?)\s+(?:a\s+)?(?:premium|paid|pro)\s+(?:subscription|plan|version|account|membership)\b|\bpremium[\s-]only\b|\bused\s+to\s+be\s+free\b|\block(?:s|ed)\s+(?:half\s+|most\s+|many\s+)?(?:of\s+)?(?:the\s+)?(?:features?|content)\b", re.I), 3),
         _PatternRule(re.compile(r"\b(?:price\s+(?:went\s+up|increase[sd]?|jumped|doubled)|(?:way\s+|far\s+)?too\s+(?:expensive|pricey|costly)|(?:so|very|really|super|insanely|way)\s+(?:expensive|pricey)|raised\s+(?:the\s+)?prices?)\b", re.I), 3),
         _PatternRule(re.compile(r"\b(?:subscription\s+)?(?:auto[\s-]?)?renew(?:ed|s)\s+without\b", re.I), 3),
+        _PatternRule(re.compile(r"\b(?:can'?t|cannot|couldn'?t|unable\s+to|won'?t\s+let\s+me)\s+(?:(?:buy|purchase|get|pay\s+for|renew)\s+(?:a\s+|the\s+|my\s+)?(?:subscription|premium|pro|plan|membership)|subscribe)\b", re.I), 3, True),
+        _PatternRule(re.compile(r"\b(?:payment\s+(?:errors?|failed|fails?|failure|declined|issues?|problems?|not\s+working|method\s+(?:error|failed|broken|not\s+working))|card\s+payments?\b[^.!?;]{0,35}\b(?:errors?|fail\w*|declin\w*|reject\w*|broken|issues?|problems?)|(?:error|issue|problem|trouble)\s+with\s+(?:my\s+)?(?:card\s+)?payments?)\b", re.I), 3),
+        _PatternRule(re.compile(r"\b(?:(?:card\s+)?payments?\s+(?:(?:is|are|was|were)\s+not|(?:doesn'?t|don'?t|isn'?t|aren'?t|won'?t))\s+work\w*|(?:no|without|missing|doesn'?t\s+(?:accept|support|take))\s+card\s+payments?)\b", re.I), 3, True),
+        _PatternRule(re.compile(r"\b(?:everything|every\s+(?:single\s+)?feature|almost\s+everything|literally\s+everything)\s+(?:is|became|requires?|needs?)\s+(?:now\s+)?(?:a\s+|an\s+)?(?:premium|paid|pro|vip|paywalled|subscription)(?:\s+(?:feature|only|plan|tier))?\b", re.I), 3),
+        _PatternRule(re.compile(r"\b(?:have\s+to|had\s+to|must|need\s+to|gotta|forced?\s+(?:me\s+|you\s+|us\s+)?to)\s+(?:get|buy|purchase|pay\s+for|have)\s+(?:a\s+|the\s+)?(?:paid\s+|premium\s+)?(?:subscription|membership|premium|plan)\b", re.I), 3),
     ),
     "ads_ux": (
-        _PatternRule(re.compile(r"\b(?:a\s+lot\s+of|lots\s+of|tons\s+of|loads\s+of|so\s+much|too\s+much)\s+(?:ads|adverts?|advertisements|commercials?)\b|\bremov(?:e|ing)\s+(?:the\s+|these\s+|those\s+|all\s+|all\s+the\s+)?(?:ads|adverts?|advertisements)\b", re.I), 3),
+        _PatternRule(re.compile(r"\b(?:a\s+lot\s+of|lots\s+of|tons\s+of|loads\s+of|so\s+much|too\s+much)\s+(?:ads|adverts?|advertisements|commercials?)\b|\b(?:remov(?:e|ing)|get\s+rid\s+of|stop\s+(?:showing|playing))\s+(?:[a-z0-9'-]+\s+){0,5}" + _AD_NOUN_TOKEN, re.I), 3),
+        _PatternRule(
+            re.compile(
+                r"\b(?:too\s+many|so\s+many|way\s+too\s+many|a\s+lot\s+of|lots\s+of|tons\s+of|loads\s+of|"
+                r"full\s+of|constant|endless|non[\s-]?stop|unskippable|forced|intrusive|annoying|obnoxious|"
+                r"excessive|pop[\s-]?up)\s+adds\b|"
+                r"\b(?:getting|showing|playing|watching|hearing|seeing)\s+(?:so\s+many\s+|too\s+many\s+|constant\s+|still\s+)?adds"
+                r"(?=\s*(?:[?!.,;:]|$|\b(?:on|in|after|between|every|while|when|even|again|now|too)\b))|"
+                r"\badds\s+(?:everywhere|after\s+every\s+(?:song|track|video|click|tap)|every\s+\d+\s*(?:sec|min|song|track))",
+                re.I,
+            ),
+            3,
+        ),
         _PatternRule(re.compile(r"\bmany\s+(?:ads|adverts?|advertisements|commercials?|pop[\s-]?ups?)\b", re.I), 3),
         _PatternRule(re.compile(r"\bads?\s+(?:pops?\s+up|pop\s+up|keeps?\s+(?:popping|interrupting|showing)|interrupt\w*)\b|\b(?:an?\s+)?ad\s+pops\s+up\b", re.I), 3),
         _PatternRule(re.compile(r"\b(?:ads?|adverts?|advertisements?|pop[\s-]?ups?)\s+(?:are\s+)?(?:super\s+|so\s+|very\s+|really\s+)?(?:intrusive|annoying|obnoxious|excessive|unbearable|invasive)\b", re.I), 3),
@@ -229,29 +310,54 @@ def is_probably_english(text: str) -> bool:
 def _is_match_negated(clause: str, start: int, end: int, *, inherently_negative: bool) -> bool:
     if _SMOOTH_OP_RE.search(clause):
         return True
+    prefix_wide = clause[max(0, start - 48) : start]
+    if _PAST_HABIT_PREFIX_RE.search(prefix_wide) or _PRE_FIXED_PREFIX_RE.search(prefix_wide):
+        return True
+    suffix = clause[end : min(len(clause), end + 36)]
+    if _POST_NEGATOR_RE.match(suffix):
+        return True
     if inherently_negative:
         return False
     prefix = clause[max(0, start - 36) : start]
     if _PRE_NEGATOR_RE.search(prefix):
         return True
-    suffix = clause[end : min(len(clause), end + 28)]
-    if _POST_NEGATOR_RE.match(suffix):
-        return True
     return False
 
 
-def classify_review(text: str) -> ClassificationResult:
+def classify_review(text: str, *, rating: int | None = None) -> ClassificationResult:
     """Deterministically classify an English review into 7 complaint groups (or 'unclassified')."""
     if not is_probably_english(text):
         return ClassificationResult(category=UNCLASSIFIED, categories=(), is_english=False)
+
+    # Guard 5-star reviews: a 5/5 rating represents zero churn intent, preventing fan comparisons
+    # ("free unlike Apple Music where you buy a subscription") or 5-star banter from polluting churn counts.
+    if rating is not None and rating >= 5:
+        return ClassificationResult(category=UNCLASSIFIED, categories=(), is_english=True)
+
+    has_glowing_praise = bool(_GLOWING_PRAISE_RE.search(text))
+
+    # Guard prepended resolution banners (e.g. "(AS OF DEC 9TH, THE APP IS NOW FINE) ...") unless followed by a contrastive complaint.
+    m_banner = _OPENING_RESOLVED_BANNER_RE.search(text)
+    if m_banner and not _CONTRASTIVE_CONTINUATION_RE.search(text[m_banner.end() :]):
+        return ClassificationResult(category=UNCLASSIFIED, categories=(), is_english=True)
 
     clauses = [c.strip() for c in _CLAUSE_SPLIT_RE.split(text) if c and c.strip()]
     if not clauses:
         return ClassificationResult(category=UNCLASSIFIED, categories=(), is_english=True)
 
+    # Guard reviews concluding with an explicit resolution statement ("... now fixed!").
+    if _CLOSING_RESOLVED_CLAUSE_RE.search(clauses[-1]) and not _UNRESOLVED_QUALIFIER_RE.search(clauses[-1]):
+        return ClassificationResult(category=UNCLASSIFIED, categories=(), is_english=True)
+
+    has_premium_praise = bool(_PREMIUM_PRAISE_RE.search(text))
+    suppress_free_tier_ads = has_premium_praise or (rating is not None and rating >= 4 and has_glowing_praise)
+
     scores: dict[str, int] = {}
     for clause in clauses:
+        is_free_tier_clause = suppress_free_tier_ads and bool(_FREE_TIER_CAVEAT_CLAUSE_RE.search(clause))
         for cat, rules in _CATEGORY_RULES.items():
+            if cat == "ads_ux" and is_free_tier_clause:
+                continue
             for rule in rules:
                 for m in rule.regex.finditer(clause):
                     if _is_match_negated(clause, m.start(), m.end(), inherently_negative=rule.inherently_negative):

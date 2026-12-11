@@ -231,7 +231,7 @@ def extract_ios_app(
                 title_clean = scrub_pii_text(_label(entry.get("title")))
                 body_clean = scrub_pii_text(_label(entry.get("content")))
                 combined_text = f"{title_clean} {body_clean}".strip()
-                cls = classify_review(combined_text)
+                cls = classify_review(combined_text, rating=rating_val)
 
                 app_ver = _label(entry.get("im:version")) or None
                 created_iso = _normalize_iso_timestamp(_label(entry.get("updated")))

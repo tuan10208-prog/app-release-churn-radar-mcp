@@ -7,8 +7,8 @@
     }
   ],
   "countries": ["us"],
-  "maxReviewsPerApp": 20,
-  "includeChurnRadar": false,
+  "maxReviewsPerApp": 300,
+  "includeChurnRadar": true,
   "minSamplePerVersion": 30,
   "onlyNewReviews": false,
   "baselineOnly": false,

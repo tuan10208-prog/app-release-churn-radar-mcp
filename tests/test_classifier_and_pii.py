@@ -70,6 +70,93 @@ class ClassifierAndPiiTests(unittest.TestCase):
         for text in ("Not slow at all, very fast.", "Battery usage is excellent.", "Never lost any data, syncs great."):
             self.assertEqual(classify_review(text).category, UNCLASSIFIED, text)
 
+    def test_remove_ad_variants_route_to_ads_ux_not_feature_removal(self) -> None:
+        for text in (
+            "Requesting you to remove that horror advertisement",
+            "Please remove these annoying commercials",
+            "Remove this pop-up ad right now",
+            "Get rid of those constant video ads",
+        ):
+            res = classify_review(text)
+            self.assertEqual(res.category, "ads_ux", text)
+            self.assertNotIn("feature_removal", res.categories, text)
+        self.assertEqual(classify_review("They removed the sleep timer").category, "feature_removal")
+
+    def test_resolved_past_tense_and_five_star_praise_guards(self) -> None:
+        for text in (
+            "Used to crash constantly, now fixed and never crashes.",
+            "Used to crash, now fixed",
+            "Fixed the crash",
+            "The crash bug is now fixed",
+            "App is now fine",
+            "(AS OF DECEMBER 9TH, THE APP IS NOW FINE) i find it frustrating that you have to get a subscription",
+            "I love Spotify! Regular version has too many ads, but premium is great.",
+        ):
+            self.assertEqual(classify_review(text).category, UNCLASSIFIED, text)
+
+        # 5-star reviews (rating=5) represent zero churn intent and never trigger churn complaints
+        self.assertEqual(
+            classify_review("I love Spotify so much! Regular Spotify has way too many ads!", rating=5).category,
+            UNCLASSIFIED,
+        )
+        self.assertEqual(
+            classify_review(
+                "The songs are free unlike Apple Music you have to buy a subscription to use it.",
+                rating=5,
+            ).category,
+            UNCLASSIFIED,
+        )
+        # Active contrastive regressions after a past fix must still classify accurately
+        self.assertEqual(
+            classify_review("Used to crash, but now battery drain is awful").category,
+            "perf_battery",
+        )
+        self.assertEqual(
+            classify_review("UPDATE: Fixed the crash, but now login is broken").category,
+            "auth_login",
+        )
+
+    def test_real_world_low_star_complaints_adds_billing_and_verification(self) -> None:
+        # 'adds' misspelling without matching verb 'adds a feature' or negated 'without adds'
+        for text in (
+            "Paying subscription and getting adds? Pirating is for free and without adds!",
+            "getting adds",
+            "too many adds",
+            "full of adds",
+            "annoying adds",
+        ):
+            self.assertEqual(classify_review(text).category, "ads_ux", text)
+        for text in (
+            "This update adds a great new sleep timer feature.",
+            "Completely free and without adds!",
+        ):
+            self.assertEqual(classify_review(text).category, UNCLASSIFIED, text)
+
+        # Billing & paywall complaints
+        for text in (
+            "can't buy subscription",
+            "cannot buy subscription",
+            "FIX UR EASYPAISA METHOD I CANT BUY SUBSCRIPTION THROUGH EASY PAISA IT SHOWS AN ERROR. card payments have started to errors aswell",
+            "payment error when trying to renew",
+            "card payment declined every time",
+            "everything is a premium feature, greedy corporation",
+            "You have to get a subscription to listen to your favorite songs",
+            "Everything useful is behind a paywall",
+        ):
+            self.assertEqual(classify_review(text).category, "billing_paywall", text)
+        self.assertEqual(classify_review("You don't have to get a subscription").category, UNCLASSIFIED)
+
+        # Human verification & captcha auth complaints
+        for text in (
+            "human verification",
+            "garbage app. stuck with human verification because the images shown don't even show what it asks.",
+            "stuck on verification",
+            "stuck in endless captcha",
+            "can't pass the captcha",
+        ):
+            self.assertEqual(classify_review(text).category, "auth_login", text)
+        self.assertEqual(classify_review("No captcha required to sign in").category, UNCLASSIFIED)
+
     def test_negation_and_contrastive_clauses(self) -> None:
         self.assertEqual(classify_review("No crash at all after update!").category, UNCLASSIFIED)
         self.assertEqual(classify_review("Never freezes and zero ads.").category, UNCLASSIFIED)

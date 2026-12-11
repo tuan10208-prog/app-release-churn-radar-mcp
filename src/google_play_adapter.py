@@ -153,7 +153,7 @@ def _parse_review_tuple(
                     reply_at = None
 
     clean_text = scrub_pii_text((text_raw or "").strip())
-    cls = classify_review(clean_text)
+    cls = classify_review(clean_text, rating=rating_raw)
 
     record: dict[str, Any] = {
         "record_type": "review",

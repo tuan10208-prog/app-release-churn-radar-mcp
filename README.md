@@ -49,7 +49,7 @@ Tests enforce floors on the held-out and blind sets (`complaint recall >= 90%`, 
 
 ## Pay-Per-Event (PPE) Pricing — Optional Cloud Hosting
 
-> **Free MIT Local Edition vs. Optional Cloud:** Running locally via **stdio MCP** (`python -m src.mcp_server`) or **local CLI** (`python -m src.main`) is **100% free and open-source under the [MIT License](LICENSE)**. Hosted Apify Store execution bills per event as follows:
+> **Free MIT Local Edition vs. Optional Cloud:** Running locally via **stdio MCP** (`python -m src.mcp_server`) or **local CLI** (`python -m src.main`) is **100% free and open-source under the [MIT License](https://github.com/tuan10208-prog/app-release-churn-radar-mcp/blob/main/LICENSE)**. Hosted Apify Store execution bills per event as follows:
 
 | Event | Price (USD) | Role | When Billed |
 |---|---:|---|---|

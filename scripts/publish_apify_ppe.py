@@ -119,6 +119,12 @@ def validate_publish_bundle(root: Path) -> list[str]:
     title = str(actor_cfg.get("title") or "")
     if not title or len(title) > 63:
         errors.append(f"actor.json title must be 1..63 chars (got {len(title)})")
+    seo_title = str(actor_cfg.get("seoTitle") or "")
+    if not seo_title or len(seo_title) > 60:
+        errors.append(f"actor.json seoTitle must be 1..60 chars (got {len(seo_title)})")
+    seo_desc = str(actor_cfg.get("seoDescription") or "")
+    if not seo_desc or len(seo_desc) > 155 or seo_desc.endswith(("-", ",")):
+        errors.append(f"actor.json seoDescription must be 1..155 non-truncated chars (got {len(seo_desc)})")
     if actor_cfg.get("name") != "app-release-churn-radar-mcp":
         errors.append("actor.json name must be 'app-release-churn-radar-mcp'")
     if actor_cfg.get("output") != "./output_schema.json":
@@ -150,8 +156,14 @@ def validate_publish_bundle(root: Path) -> list[str]:
         if key not in props or props[key].get("default") != example_cfg.get(key):
             errors.append(f"input_schema.json default for {key!r} must equal example_run_input.json")
 
-    if example_cfg.get("maxReviewsPerApp") != 20 or example_cfg.get("includeChurnRadar") is not False:
-        errors.append("example_run_input.json must set maxReviewsPerApp=20 and includeChurnRadar=false")
+    ex_max = example_cfg.get("maxReviewsPerApp")
+    ex_min_sample = example_cfg.get("minSamplePerVersion")
+    if example_cfg.get("includeChurnRadar") is not True:
+        errors.append("example_run_input.json must set includeChurnRadar=true for first-run Churn Radar UX")
+    if not isinstance(ex_max, int) or not isinstance(ex_min_sample, int) or ex_max < ex_min_sample * 4:
+        errors.append(
+            f"example_run_input.json maxReviewsPerApp ({ex_max!r}) must be >= 4 * minSamplePerVersion ({ex_min_sample!r})"
+        )
     ex_apps = example_cfg.get("apps") or []
     if len(ex_apps) != 1 or ex_apps[0].get("iosAppId") != "324684580" or ex_apps[0].get("googlePlayId") != "com.spotify.music":
         errors.append("example_run_input.json must target Spotify (324684580 + com.spotify.music)")
@@ -192,6 +204,8 @@ def validate_publish_bundle(root: Path) -> list[str]:
         errors.append("README.md must not claim 'AI churn analysis' (deterministic classification only)")
     if "500" not in readme_text:
         errors.append("README.md must honestly disclose the 500-review per-storefront RSS limit")
+    if "](LICENSE)" in readme_text:
+        errors.append("README.md must use absolute GitHub URL for LICENSE (not relative link)")
 
     server_cfg = _load_json(server_path)
     pyproject = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
@@ -300,6 +314,8 @@ def build_actor_payloads(root: Path, *, categories: list[str] | None = None) -> 
         "name": str(actor_cfg["name"]),
         "title": str(actor_cfg["title"]),
         "description": str(actor_cfg["description"]),
+        "seo_title": str(actor_cfg["seoTitle"]),
+        "seo_description": str(actor_cfg["seoDescription"]),
         "version_number": ver_num,
         "build_tag": build_tag,
         "categories": categories or list(DEFAULT_CATEGORIES),
@@ -356,6 +372,8 @@ def publish_actor(
     common_meta = {
         "title": payloads["title"],
         "description": payloads["description"],
+        "seo_title": payloads["seo_title"],
+        "seo_description": payloads["seo_description"],
         "categories": payloads["categories"],
         "versions": payloads["versions"],
         "uses_standby_mode": payloads["uses_standby_mode"],
@@ -484,6 +502,10 @@ def main(argv: list[str] | None = None) -> int:
             "actor_slug": f"{args.namespace}/{payloads['name']}",
             "title": payloads["title"],
             "title_length": len(payloads["title"]),
+            "seo_title": payloads["seo_title"],
+            "seo_title_length": len(payloads["seo_title"]),
+            "seo_description": payloads["seo_description"],
+            "seo_description_length": len(payloads["seo_description"]),
             "memory_mbytes": payloads["default_run_memory_mbytes"],
             "uses_standby_mode": payloads["uses_standby_mode"],
             "web_server_mcp_path": payloads["web_server_mcp_path"],

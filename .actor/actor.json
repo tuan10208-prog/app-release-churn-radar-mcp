@@ -3,6 +3,8 @@
   "name": "app-release-churn-radar-mcp",
   "title": "App Release-Regression & Churn Radar MCP (iOS + Play)",
   "description": "Extract PII-scrubbed iOS App Store & Google Play reviews, deterministically classify 7 English complaint categories with negation handling, detect version-to-version rating regressions (>=30 reviews/version gate), and stream KV diffs (onlyNewReviews) via Apify Standby MCP or stdio.",
+  "seoTitle": "App Release Regression & Review Churn Radar (iOS + Play)",
+  "seoDescription": "Monitor PII-scrubbed iOS App Store & Google Play reviews, classify 7 churn complaint categories with negation handling & detect version regressions.",
   "version": "1.0",
   "buildTag": "latest",
   "usesStandbyMode": true,
