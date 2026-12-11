@@ -1,0 +1,16 @@
+{
+  "apps": [
+    {
+      "name": "Spotify",
+      "iosAppId": "324684580",
+      "googlePlayId": "com.spotify.music"
+    }
+  ],
+  "countries": ["us"],
+  "maxReviewsPerApp": 20,
+  "includeChurnRadar": false,
+  "minSamplePerVersion": 30,
+  "onlyNewReviews": false,
+  "baselineOnly": false,
+  "monitorKey": "default-churn-monitor"
+}

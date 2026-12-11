@@ -1,0 +1,50 @@
+[
+  {"id": "b-cf1", "text": "App just quits on me randomly when I scroll the feed.", "expected": "crash_freeze"},
+  {"id": "b-cf2", "text": "It force stops every time I open the camera feature.", "expected": "crash_freeze"},
+  {"id": "b-cf3", "text": "Totally frozen screen, had to kill the app twice today.", "expected": "crash_freeze"},
+  {"id": "b-cf4", "text": "Black screen on launch since version 5.2.", "expected": "crash_freeze"},
+  {"id": "b-cf5", "text": "Keeps crashing after I updated to the new version.", "expected": "crash_freeze"},
+
+  {"id": "b-al1", "text": "Can't sign into my account anymore, keeps saying invalid credentials.", "expected": "auth_login"},
+  {"id": "b-al2", "text": "The app keeps signing me out every day.", "expected": "auth_login"},
+  {"id": "b-al3", "text": "Two-factor code fails every time so I'm locked out.", "expected": "auth_login"},
+  {"id": "b-al4", "text": "Login page loads forever and never lets me in.", "expected": "auth_login"},
+
+  {"id": "b-bp1", "text": "Charged me $49 after I cancelled, still waiting on a refund.", "expected": "billing_paywall"},
+  {"id": "b-bp2", "text": "Paywall appeared after the update, features I used to have are now premium only.", "expected": "billing_paywall"},
+  {"id": "b-bp3", "text": "Subscription renewed without any warning and support won't help.", "expected": "billing_paywall"},
+  {"id": "b-bp4", "text": "Way too pricey now compared to last year.", "expected": "billing_paywall"},
+
+  {"id": "b-ad1", "text": "Way too many advertisements, one after every single track.", "expected": "ads_ux"},
+  {"id": "b-ad2", "text": "Can't use the app without being bombarded by popups.", "expected": "ads_ux"},
+  {"id": "b-ad3", "text": "Interface is a mess since the redesign, buttons are hidden everywhere.", "expected": "ads_ux"},
+  {"id": "b-ad4", "text": "Ads are super intrusive and cover the controls.", "expected": "ads_ux"},
+
+  {"id": "b-pb1", "text": "Uses a ton of battery in the background.", "expected": "perf_battery"},
+  {"id": "b-pb2", "text": "Painfully slow on my older phone, every tap has a delay.", "expected": "perf_battery"},
+  {"id": "b-pb3", "text": "The app is so laggy now, scrolling is choppy.", "expected": "perf_battery"},
+  {"id": "b-pb4", "text": "My phone overheats when I use this for ten minutes.", "expected": "perf_battery"},
+
+  {"id": "b-sd1", "text": "Everything I saved is gone after logging back in.", "expected": "sync_data"},
+  {"id": "b-sd2", "text": "Data doesn't sync with the web version anymore.", "expected": "sync_data"},
+  {"id": "b-sd3", "text": "Lost all my progress after the latest update, so frustrating.", "expected": "sync_data"},
+  {"id": "b-sd4", "text": "Favorites list reset itself and my bookmarks vanished.", "expected": "sync_data"},
+
+  {"id": "b-fr1", "text": "They removed the offline downloads, why would you do that?", "expected": "feature_removal"},
+  {"id": "b-fr2", "text": "Update took away the ability to export my files.", "expected": "feature_removal"},
+  {"id": "b-fr3", "text": "Where is the old playlist view? You ruined it by removing options.", "expected": "feature_removal"},
+  {"id": "b-fr4", "text": "A feature I relied on is no longer available in the new release.", "expected": "feature_removal"},
+
+  {"id": "b-u1", "text": "Honestly the best app in its category, five stars.", "expected": "unclassified"},
+  {"id": "b-u2", "text": "Never crashes, never lags, just works.", "expected": "unclassified"},
+  {"id": "b-u3", "text": "I haven't seen a single ad, really happy.", "expected": "unclassified"},
+  {"id": "b-u4", "text": "Can you add a night mode please?", "expected": "unclassified"},
+  {"id": "b-u5", "text": "Used it for two weeks, it's okay.", "expected": "unclassified"},
+  {"id": "b-u6", "text": "The new update fixed the crashes I had before, thanks!", "expected": "unclassified"},
+  {"id": "b-u7", "text": "Login is quick and easy.", "expected": "unclassified"},
+  {"id": "b-u8", "text": "Subscription price is fair and cancelling was painless.", "expected": "unclassified"},
+
+  {"id": "b-x1", "text": "Não consigo abrir o aplicativo depois da atualização.", "expected": "unclassified"},
+  {"id": "b-x2", "text": "Ứng dụng quá nhiều quảng cáo.", "expected": "unclassified"},
+  {"id": "b-x3", "text": "Die App stürzt ständig ab.", "expected": "unclassified"}
+]

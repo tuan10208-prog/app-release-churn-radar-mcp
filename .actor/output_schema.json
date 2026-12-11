@@ -1,0 +1,25 @@
+{
+  "actorOutputSchemaVersion": 1,
+  "title": "App Release-Regression & Churn Radar Output",
+  "description": "Normalized PII-scrubbed iOS & Google Play reviews with deterministic 7-class complaint tags, version-regression churn radar records, and summary JSON/Markdown artifacts.",
+  "properties": {
+    "results": {
+      "type": "string",
+      "title": "Reviews & Version Churn Radar Dataset",
+      "description": "Default dataset containing extracted review items (record_type='review') and synthesized version comparison records (record_type='app_churn_radar').",
+      "template": "{{links.apiDefaultDatasetUrl}}/items"
+    },
+    "churnRadarSummaryJson": {
+      "type": "string",
+      "title": "Churn Radar Summary JSON",
+      "description": "Aggregated per-app version comparisons, classification ratios, and insufficient_sample / error diagnostics.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/CHURN_RADAR_SUMMARY.json"
+    },
+    "churnRadarReport": {
+      "type": "string",
+      "title": "App Release Churn Radar Report (Markdown)",
+      "description": "Markdown summary report covering extracted counts, complaint category breakdown, and version-to-version rating shifts.",
+      "template": "{{links.apiDefaultKeyValueStoreUrl}}/records/CHURN_RADAR_REPORT.md"
+    }
+  }
+}

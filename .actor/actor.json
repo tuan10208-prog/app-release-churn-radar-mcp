@@ -1,0 +1,18 @@
+{
+  "actorSpecification": 1,
+  "name": "app-release-churn-radar-mcp",
+  "title": "App Release-Regression & Churn Radar MCP (iOS + Play)",
+  "description": "Extract PII-scrubbed iOS App Store & Google Play reviews, deterministically classify 7 English complaint categories with negation handling, detect version-to-version rating regressions (>=30 reviews/version gate), and stream KV diffs (onlyNewReviews) via Apify Standby MCP or stdio.",
+  "version": "1.0",
+  "buildTag": "latest",
+  "usesStandbyMode": true,
+  "webServerMcpPath": "/mcp",
+  "defaultRunOptions": {
+    "build": "latest",
+    "timeoutSecs": 600,
+    "memoryMbytes": 256
+  },
+  "input": "./input_schema.json",
+  "output": "./output_schema.json",
+  "dockerfile": "../Dockerfile"
+}

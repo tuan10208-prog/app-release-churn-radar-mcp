@@ -1,0 +1,23 @@
+{
+  "apify-actor-start": {
+    "eventTitle": "Actor start",
+    "eventDescription": "Platform-managed synthetic startup fee charged once per Actor run (never manually charged in code).",
+    "eventPriceUsd": 0.00005,
+    "isPrimaryEvent": false,
+    "isOneTimeEvent": true
+  },
+  "review_extracted": {
+    "eventTitle": "App review extracted",
+    "eventDescription": "Per normalized, PII-scrubbed, deterministically classified iOS App Store or Google Play review pushed to the dataset (new reviews only when onlyNewReviews=true).",
+    "eventPriceUsd": 0.0002,
+    "isPrimaryEvent": true,
+    "isOneTimeEvent": false
+  },
+  "app_radar_synthesized": {
+    "eventTitle": "App version churn radar synthesized",
+    "eventDescription": "Per app version-comparison churn radar record synthesized when each compared version meets minSamplePerVersion (default >=30 reviews).",
+    "eventPriceUsd": 0.01,
+    "isPrimaryEvent": false,
+    "isOneTimeEvent": false
+  }
+}

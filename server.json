@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tuan10208-prog/app-release-churn-radar-mcp",
+  "title": "App Release-Regression & Churn Radar MCP (iOS + Play)",
+  "description": "iOS App Store & Google Play release reviews, deterministic 7-class churn signals & version radar.",
+  "version": "1.0.0",
+  "websiteUrl": "https://apify.com/aurelia-labs/app-release-churn-radar-mcp",
+  "repository": {
+    "url": "https://github.com/tuan10208-prog/app-release-churn-radar-mcp",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.apify.com?tools=aurelia-labs/app-release-churn-radar-mcp"
+    }
+  ]
+}

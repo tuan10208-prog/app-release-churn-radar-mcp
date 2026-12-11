@@ -1,0 +1,78 @@
+{
+  "title": "App Release-Regression & Churn Radar Input",
+  "type": "object",
+  "schemaVersion": 1,
+  "properties": {
+    "apps": {
+      "title": "Target Apps (iOS App ID & Google Play Package)",
+      "type": "array",
+      "description": "List of apps to monitor. Each item accepts an object with 'name', 'iosAppId' (numeric App Store ID), and/or 'googlePlayId' (Android package ID), or an App Store / Google Play URL.",
+      "editor": "json",
+      "default": [
+        {
+          "name": "Spotify",
+          "iosAppId": "324684580",
+          "googlePlayId": "com.spotify.music"
+        }
+      ],
+      "prefill": [
+        {
+          "name": "Spotify",
+          "iosAppId": "324684580",
+          "googlePlayId": "com.spotify.music"
+        }
+      ]
+    },
+    "countries": {
+      "title": "iOS App Store Storefronts (max 10)",
+      "type": "array",
+      "description": "Two-letter ISO country codes for iOS App Store RSS customer reviews (default ['us'], capped at 10 storefronts; max 500 reviews per storefront).",
+      "editor": "stringList",
+      "default": ["us"],
+      "prefill": ["us"],
+      "maxItems": 10
+    },
+    "maxReviewsPerApp": {
+      "title": "Max Reviews per App",
+      "type": "integer",
+      "description": "Maximum number of normalized reviews to return and bill per app across requested stores (1 to 1000).",
+      "default": 20,
+      "minimum": 1,
+      "maximum": 1000
+    },
+    "includeChurnRadar": {
+      "title": "Synthesize Version Churn Radar",
+      "type": "boolean",
+      "description": "Compare average star ratings across app_version buckets. Billed ($0.01) ONLY when >=2 versions on the same platform each have >= minSamplePerVersion reviews; otherwise returns 'insufficient_sample' at $0.00.",
+      "default": false
+    },
+    "minSamplePerVersion": {
+      "title": "Minimum Reviews per Version (Radar Gate)",
+      "type": "integer",
+      "description": "Minimum review count required on BOTH compared versions before synthesizing and billing a version-regression radar record.",
+      "default": 30,
+      "minimum": 1,
+      "maximum": 500
+    },
+    "onlyNewReviews": {
+      "title": "Only Return New Reviews (KV Snapshot Diff)",
+      "type": "boolean",
+      "description": "Compare against the named Key-Value Store ('app-churn-snapshots') and emit/bill only newly observed reviews since the prior run. Zero new reviews incurs zero charges.",
+      "default": false
+    },
+    "baselineOnly": {
+      "title": "Baseline Only (Record Snapshot Without Billing)",
+      "type": "boolean",
+      "description": "Record currently visible review IDs into 'app-churn-snapshots' WITHOUT pushing or billing any review or radar record.",
+      "default": false
+    },
+    "monitorKey": {
+      "title": "Snapshot Namespace Key (for onlyNewReviews Diff)",
+      "type": "string",
+      "description": "Named snapshot namespace inside the 'app-churn-snapshots' Key-Value Store.",
+      "default": "default-churn-monitor",
+      "editor": "textfield"
+    }
+  },
+  "required": ["apps"]
+}

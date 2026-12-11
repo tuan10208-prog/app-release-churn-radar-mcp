@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "app-release-churn-radar-mcp"
+version = "1.0.0"
+description = "Pure-HTTP iOS App Store & Google Play review extractor with PII scrubbing, deterministic 7-class English complaint tagging, version-comparison churn radar, KV diffing, and MCP server (stdio + Standby)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "AURELIA Labs"}]
+keywords = ["mcp", "mcp-server", "app-store", "google-play", "reviews", "release-regression", "churn-radar", "apify"]
+dependencies = [
+    "certifi>=2024.0.0",
+]
+
+[project.urls]
+Homepage = "https://apify.com/aurelia-labs/app-release-churn-radar-mcp"
+Repository = "https://github.com/tuan10208-prog/app-release-churn-radar-mcp"
+
+[project.scripts]
+app-release-churn-radar-mcp = "src.mcp_server:main"
+app-release-churn-radar = "src.main:run_local_cli"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]

@@ -1,0 +1,33 @@
+{
+  "apps": [
+    {
+      "name": "Spotify",
+      "iosAppId": "324684580",
+      "googlePlayId": "com.spotify.music"
+    },
+    {
+      "name": "ChatGPT",
+      "iosAppId": "6448311069",
+      "googlePlayId": "com.openai.chatgpt"
+    },
+    {
+      "name": "Anki",
+      "iosAppId": "373493387",
+      "googlePlayId": "com.ichi2.anki"
+    },
+    {
+      "name": "Zalo",
+      "iosAppId": "579523206",
+      "googlePlayId": "com.zing.zalo"
+    },
+    {
+      "name": "ZenNotes",
+      "iosAppId": "6791751575",
+      "googlePlayId": "md.zennotes"
+    }
+  ],
+  "countries": ["us"],
+  "maxReviewsPerApp": 20,
+  "includeChurnRadar": false,
+  "minSamplePerVersion": 30
+}
