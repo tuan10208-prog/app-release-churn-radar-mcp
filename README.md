@@ -102,3 +102,9 @@ python -m src.main --ios 324684580 --gp com.spotify.music --max-reviews 20
   }
 }
 ```
+
+---
+
+## Ready-to-Import n8n Automation Template (12h Release 1–2★ Churn Alert)
+
+Import [`templates/n8n/app-release-1star-churn-radar-alert.n8n.json`](https://github.com/tuan10208-prog/app-release-churn-radar-mcp/blob/main/templates/n8n/app-release-1star-churn-radar-alert.n8n.json) directly into **n8n** (`Workflows -> Import from File`), set `APIFY_API_TOKEN` and `SLACK_WEBHOOK_URL`, and receive incremental (`onlyNewReviews: true`) 1–2★ regression alerts across both iOS App Store and Google Play.

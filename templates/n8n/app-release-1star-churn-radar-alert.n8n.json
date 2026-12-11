@@ -1,0 +1,129 @@
+{
+  "name": "iOS & Google Play Release 1-2 Star Churn & Regression Alert (Apify)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "c2b8b530-2202-4c1d-9a20-000000000001",
+      "name": "Every 12 Hours Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/aurelia-labs~app-release-churn-radar-mcp/run-sync-get-dataset-items",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "token",
+              "value": "={{ $env.APIFY_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"apps\": [\n    {\n      \"label\": \"Production App\",\n      \"iosAppId\": \"324684580\",\n      \"googlePlayPackage\": \"com.spotify.music\"\n    }\n  ],\n  \"countries\": [\"us\"],\n  \"maxReviewsPerApp\": 60,\n  \"onlyNewReviews\": true,\n  \"includeChurnRadar\": true,\n  \"monitorKey\": \"n8n-release-churn-watch\"\n}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "c2b8b530-2202-4c1d-9a20-000000000002",
+      "name": "Fetch New iOS + Play Reviews & Radar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [470, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "cond-low-star",
+              "leftValue": "={{ Number($json.rating || 5) }}",
+              "rightValue": 2,
+              "operator": {
+                "type": "number",
+                "operation": "lte"
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "c2b8b530-2202-4c1d-9a20-000000000003",
+      "name": "Is 1-2 Star Complaint or Regression?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"*[App Release Churn Alert]* {{ $json.platform }} v{{ $json.app_version || 'unknown' }} ({{ $json.rating }}★) — Categories: `{{ ($json.churn_categories || []).join(', ') || 'unclassified' }}`\\n> {{ ($json.content || '').slice(0, 280) }}\"\n}",
+        "options": {}
+      },
+      "id": "c2b8b530-2202-4c1d-9a20-000000000004",
+      "name": "Notify Product & QA Slack Channel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [970, 280]
+    }
+  ],
+  "connections": {
+    "Every 12 Hours Schedule": {
+      "main": [
+        [
+          {
+            "node": "Fetch New iOS + Play Reviews & Radar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch New iOS + Play Reviews & Radar": {
+      "main": [
+        [
+          {
+            "node": "Is 1-2 Star Complaint or Regression?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is 1-2 Star Complaint or Regression?": {
+      "main": [
+        [
+          {
+            "node": "Notify Product & QA Slack Channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
