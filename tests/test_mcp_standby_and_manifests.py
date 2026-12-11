@@ -94,7 +94,11 @@ class McpStandbyAndManifestTests(unittest.TestCase):
         self.assertLessEqual(len(server_json["description"]), 100)
 
         src_names = {f["name"] for f in collect_actor_source_files(ROOT)}
-        self.assertIn(".github/workflows/publish-mcp.yml", src_names)
+        self.assertTrue(
+            ".github/workflows/publish-mcp.yml" in src_names
+            or "templates/github-workflows/publish-mcp.yml" in src_names,
+            f"Expected workflow manifest in source bundle, got: {sorted(src_names)}",
+        )
         self.assertNotIn("WAR_ROOM_SPEC.md", src_names)
         self.assertNotIn("COMMERCIAL_VIABILITY_AUDIT.json", src_names)
 

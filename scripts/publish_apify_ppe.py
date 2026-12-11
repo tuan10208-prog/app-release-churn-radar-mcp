@@ -89,7 +89,11 @@ def validate_publish_bundle(root: Path) -> list[str]:
     pyproject_path = root / "pyproject.toml"
     dockerfile_path = root / "Dockerfile"
     gitignore_path = root / ".gitignore"
-    workflow_path = root / ".github" / "workflows" / "publish-mcp.yml"
+    workflow_candidates = (
+        root / ".github" / "workflows" / "publish-mcp.yml",
+        root / "templates" / "github-workflows" / "publish-mcp.yml",
+    )
+    workflow_path = next((p for p in workflow_candidates if p.is_file()), workflow_candidates[0])
 
     for required in (
         actor_path,
