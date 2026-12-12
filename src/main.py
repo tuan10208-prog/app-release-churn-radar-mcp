@@ -9,7 +9,6 @@ from collections.abc import Callable, Iterable, Mapping
 from decimal import Decimal, InvalidOperation
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import inspect
 import json
 import os
 from pathlib import Path
@@ -20,6 +19,7 @@ import threading
 import time
 from typing import Any
 import urllib.parse
+import urllib.request
 
 from .http_client import StoreHttpClient
 from .mcp_server import _text_result as _mcp_text_result
@@ -31,7 +31,7 @@ from .radar import (
     extract_app_reviews,
     synthesize_app_churn_radar,
 )
-from .standby_billing import StandbyBilling
+from .standby_billing import StandbyBilling, _supports_kwarg
 from .security import (
     AppTarget,
     DEFAULT_MAX_REVIEWS_PER_APP,
@@ -171,12 +171,21 @@ def _extract_pricing_state(actor_obj: Any) -> tuple[bool | None, set[str], dict[
         for name, val in events_map.items():
             if isinstance(name, str) and val is not None:
                 configured_events.add(name)
-                if isinstance(val, Decimal):
+                if isinstance(val, Decimal) and val.is_finite():
                     event_prices[name] = val
-                elif isinstance(val, (int, float)):
-                    event_prices[name] = Decimal(str(val))
+                elif isinstance(val, (int, float)) and not isinstance(val, bool):
+                    d_val = Decimal(str(val))
+                    if d_val.is_finite():
+                        event_prices[name] = d_val
                 elif isinstance(val, Mapping) and val.get("eventPriceUsd") is not None:
-                    event_prices[name] = Decimal(str(val["eventPriceUsd"]))
+                    raw_ev_price = val["eventPriceUsd"]
+                    if not isinstance(raw_ev_price, bool):
+                        try:
+                            d_val = Decimal(str(raw_ev_price))
+                            if d_val.is_finite():
+                                event_prices[name] = d_val
+                        except InvalidOperation:
+                            pass
 
     return is_ppe, configured_events, event_prices, max_usd
 
@@ -203,15 +212,17 @@ def _parse_charge_result(charge_res: Any) -> tuple[int, bool]:
     return charged_count, limit_reached
 
 
-def _supports_kwarg(fn: Callable[..., Any], kwarg_name: str) -> bool:
-    try:
-        sig = inspect.signature(fn)
-    except (TypeError, ValueError):
-        return False
-    for name, param in sig.parameters.items():
-        if name == kwarg_name or param.kind == inspect.Parameter.VAR_KEYWORD:
-            return True
-    return False
+def _is_at_home() -> bool:
+    return (os.environ.get("APIFY_IS_AT_HOME") or "").strip().lower() in ("1", "true", "yes")
+
+
+def _is_standby_handler_context(actor_obj: Any) -> bool:
+    env_origin = (os.environ.get("APIFY_META_ORIGIN") or "").strip().upper()
+    if env_origin:
+        return env_origin == "STANDBY"
+    cfg = getattr(actor_obj, "configuration", None)
+    meta_origin = str(getattr(cfg, "meta_origin", "") or "").strip().upper()
+    return meta_origin in ("STANDBY", "")
 
 
 async def _write_default_kv(
@@ -271,6 +282,77 @@ def _standby_port(actor_obj: Any) -> int:
     return 4321
 
 
+def _normalize_tenancy(deployment: Any) -> str:
+    """Map an Apify ``run.standby.deployment`` value (e.g. ``MULTI_TENANT_abc``) to a canonical tenancy label."""
+    txt = str(deployment or "").strip().upper()
+    for label in ("MULTI_TENANT", "SINGLE_TENANT"):
+        if txt.startswith(label):
+            return label
+    return "UNKNOWN"
+
+
+def _fetch_run_tenancy() -> str:
+    """Ask the Apify API which tenancy THIS run was started with (``GET /v2/actor-runs/{ACTOR_RUN_ID}`` -> standby.deployment).
+
+    Apify exposes no tenancy environment variable, so the run record is the only authoritative source. Returns
+    ``UNKNOWN`` when the run id / token is missing or the API call fails; never raises.
+    """
+    run_id = (os.environ.get("ACTOR_RUN_ID") or "").strip()
+    token = (os.environ.get("APIFY_TOKEN") or "").strip()
+    if not run_id or not token:
+        return "UNKNOWN"
+    base = (os.environ.get("APIFY_API_PUBLIC_BASE_URL") or "https://api.apify.com").strip().rstrip("/")
+    req = urllib.request.Request(
+        f"{base}/v2/actor-runs/{urllib.parse.quote(run_id, safe='')}",
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10.0) as resp:  # noqa: S310 - fixed https Apify API host
+            doc = json.loads(resp.read().decode("utf-8", errors="replace"))
+        standby = ((doc or {}).get("data") or {}).get("standby")
+        return _normalize_tenancy(standby.get("deployment") if isinstance(standby, Mapping) else "")
+    except Exception:  # noqa: BLE001 - /health must degrade to UNKNOWN, never crash the server
+        return "UNKNOWN"
+
+
+class _TenancyProbe:
+    """Resolve the run tenancy OFF the request path so ``/health`` stays O(1) and never blocks on upstream I/O.
+
+    ``get()`` returns the cached value immediately. While the value is ``UNKNOWN`` it spawns at most one daemon
+    refresh thread per ``retry_secs``; the first successful lookup is cached for the life of the run.
+    """
+
+    def __init__(self, fetcher: Callable[[], str] | None = None, *, retry_secs: float = 20.0) -> None:
+        self._fetcher = fetcher or _fetch_run_tenancy
+        self._retry_secs = retry_secs
+        self._value = "UNKNOWN"
+        self._last_attempt = float("-inf")
+        self._inflight = False
+        self._lock = threading.Lock()
+
+    def _refresh(self) -> None:
+        try:
+            value = _normalize_tenancy(self._fetcher())
+        except Exception:  # noqa: BLE001
+            value = "UNKNOWN"
+        with self._lock:
+            if value != "UNKNOWN":
+                self._value = value
+            self._inflight = False
+
+    def get(self) -> str:
+        with self._lock:
+            if self._value != "UNKNOWN":
+                return self._value
+            now = time.monotonic()
+            if self._inflight or now - self._last_attempt < self._retry_secs:
+                return self._value
+            self._inflight = True
+            self._last_attempt = now
+        threading.Thread(target=self._refresh, name="tenancy-probe", daemon=True).start()
+        return "UNKNOWN"
+
+
 def build_standby_http_server(
     actor_obj: Any,
     *,
@@ -278,6 +360,7 @@ def build_standby_http_server(
     port: int = 4321,
     client: StoreHttpClient | None = None,
     loop: asyncio.AbstractEventLoop | None = None,
+    tenancy_probe: _TenancyProbe | None = None,
 ) -> ThreadingHTTPServer:
     """Create a stdlib ThreadingHTTPServer serving Apify readiness probes and /mcp Streamable HTTP."""
     shared_client = client or StoreHttpClient()
@@ -293,6 +376,8 @@ def build_standby_http_server(
         max_total_charge_usd=max_total_charge_usd,
     )
     billable_tool = "extract_app_reviews_and_churn_radar"
+    probe = tenancy_probe if tenancy_probe is not None else _TenancyProbe()
+    tools_semaphore = threading.BoundedSemaphore(8)
 
     class _StandbyMCPHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -300,11 +385,21 @@ def build_standby_http_server(
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
-        def _send_bytes(self, status: int, content_type: str, data: bytes) -> None:
+        def _send_bytes(
+            self,
+            status: int,
+            content_type: str,
+            data: bytes,
+            *,
+            extra_headers: Mapping[str, str] | None = None,
+        ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            if extra_headers:
+                for hk, hv in extra_headers.items():
+                    self.send_header(hk, hv)
             self.end_headers()
             if data:
                 self.wfile.write(data)
@@ -315,7 +410,17 @@ def build_standby_http_server(
                 self._send_bytes(200, "text/plain; charset=utf-8", b"ok")
                 return
             if path in ("/", "/health", "/healthz"):
-                body = json.dumps({"status": "ok", "mcp_path": "/mcp"}).encode("utf-8")
+                # O(1): no upstream call. billing_ready is true ONLY when the PPE charge path is usable; tenancy comes
+                # from the cached run record (UNKNOWN until resolved) so an external gate can verify both.
+                health = {
+                    "status": "ok",
+                    "mcp_path": "/mcp",
+                    "billing_ready": bool(billing.is_ready()),
+                    "billing_required": bool(billing.required),
+                    "required": bool(billing.required),
+                    "tenancy": probe.get(),
+                }
+                body = json.dumps(health).encode("utf-8")
                 self._send_bytes(200, "application/json; charset=utf-8", body)
                 return
             if path == "/mcp":
@@ -356,33 +461,85 @@ def build_standby_http_server(
                 self._send_bytes(200, "application/json; charset=utf-8", err.encode("utf-8"))
                 return
 
-            session = None
-            if isinstance(req_obj, dict) and req_obj.get("method") == "tools/call" and "id" in req_obj:
-                params = req_obj.get("params")
-                tname = str(params.get("name") or "") if isinstance(params, dict) else ""
-                if tname == billable_tool and billing.required:
-                    actor_request_id = (self.headers.get("X-Actor-Request-ID") or "").strip()
-                    if not actor_request_id:
-                        # Policy: no request id => the charge cannot be attributed => refuse BEFORE any upstream call.
-                        refusal = {
-                            "error": "missing_request_id",
-                            "message": "This pay-per-event tool requires the X-Actor-Request-ID header; no data was fetched or charged.",
-                        }
-                        body = json.dumps(
-                            {"jsonrpc": "2.0", "id": req_obj.get("id"), "result": _mcp_text_result(refusal, is_error=True)},
-                            ensure_ascii=False,
-                        ).encode("utf-8")
-                        self._send_bytes(200, "application/json; charset=utf-8", body)
-                        return
-                    session = billing.session(actor_request_id)
-
-            resp_obj = handle_mcp_request(req_obj, client=shared_client, billing=session)
-            if resp_obj is None:
-                self._send_bytes(202, "application/json; charset=utf-8", b"")
+            is_tools_call = isinstance(req_obj, dict) and req_obj.get("method") == "tools/call"
+            if not is_tools_call:
+                resp_obj = handle_mcp_request(req_obj, client=shared_client, billing=None)
+                if resp_obj is None:
+                    self._send_bytes(202, "application/json; charset=utf-8", b"")
+                    return
+                out = json.dumps(resp_obj, ensure_ascii=False).encode("utf-8")
+                self._send_bytes(200, "application/json; charset=utf-8", out)
                 return
 
-            out = json.dumps(resp_obj, ensure_ascii=False).encode("utf-8")
-            self._send_bytes(200, "application/json; charset=utf-8", out)
+            if not tools_semaphore.acquire(blocking=False):
+                busy_body = json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": req_obj.get("id"),
+                        "error": {"code": -32000, "message": "Server busy: concurrency limit (8) reached"},
+                    }
+                ).encode("utf-8")
+                self._send_bytes(
+                    503,
+                    "application/json; charset=utf-8",
+                    busy_body,
+                    extra_headers={"Retry-After": "2"},
+                )
+                return
+
+            try:
+                session = None
+                if "id" in req_obj:
+                    params = req_obj.get("params")
+                    tname = str(params.get("name") or "") if isinstance(params, dict) else ""
+                    if tname == billable_tool:
+                        if _is_at_home() and _is_standby_handler_context(actor_obj) and (
+                            is_ppe is not True or not billing.is_ready()
+                        ):
+                            misconfigured = {
+                                "error": "billing_misconfigured",
+                                "message": "Pay-per-event billing is not properly configured for this Standby run; no data was fetched or delivered.",
+                            }
+                            body = json.dumps(
+                                {
+                                    "jsonrpc": "2.0",
+                                    "id": req_obj.get("id"),
+                                    "result": _mcp_text_result(misconfigured, is_error=True),
+                                },
+                                ensure_ascii=False,
+                            ).encode("utf-8")
+                            self._send_bytes(200, "application/json; charset=utf-8", body)
+                            return
+
+                        if billing.required or billing.is_multi_tenant:
+                            actor_request_id = (self.headers.get("X-Actor-Request-ID") or "").strip()
+                            if not actor_request_id:
+                                # Policy: no request id => the charge cannot be attributed => refuse BEFORE any upstream call.
+                                refusal = {
+                                    "error": "missing_request_id",
+                                    "message": "This pay-per-event tool requires the X-Actor-Request-ID header; no data was fetched or charged.",
+                                }
+                                body = json.dumps(
+                                    {
+                                        "jsonrpc": "2.0",
+                                        "id": req_obj.get("id"),
+                                        "result": _mcp_text_result(refusal, is_error=True),
+                                    },
+                                    ensure_ascii=False,
+                                ).encode("utf-8")
+                                self._send_bytes(200, "application/json; charset=utf-8", body)
+                                return
+                            session = billing.session(actor_request_id)
+
+                resp_obj = handle_mcp_request(req_obj, client=shared_client, billing=session)
+                if resp_obj is None:
+                    self._send_bytes(202, "application/json; charset=utf-8", b"")
+                    return
+
+                out = json.dumps(resp_obj, ensure_ascii=False).encode("utf-8")
+                self._send_bytes(200, "application/json; charset=utf-8", out)
+            finally:
+                tools_semaphore.release()
 
     server = ThreadingHTTPServer((host, port), _StandbyMCPHandler)
     server.daemon_threads = True

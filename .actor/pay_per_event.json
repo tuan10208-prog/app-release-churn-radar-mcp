@@ -9,7 +9,7 @@
   "review_extracted": {
     "eventTitle": "App review extracted",
     "eventDescription": "Per normalized, PII-scrubbed, deterministically classified iOS App Store or Google Play review pushed to the dataset (new reviews only when onlyNewReviews=true).",
-    "eventPriceUsd": 0.0002,
+    "eventPriceUsd": 0.0001,
     "isPrimaryEvent": true,
     "isOneTimeEvent": false
   },

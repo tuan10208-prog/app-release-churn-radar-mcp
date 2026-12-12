@@ -1,6 +1,10 @@
-# App Release-Regression & Churn Radar MCP (`aurelia-labs/app-release-churn-radar-mcp`)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/tuan10208-prog/app-release-churn-radar-mcp/main/assets/icon.png" alt="App Store & Google Play Reviews Scraper + Churn Radar MCP icon" width="96" height="96" />
+</p>
 
-Extract **PII-scrubbed iOS App Store & Google Play reviews**, tag English complaints deterministically across **7 regression categories**, compare star ratings across **`app_version` releases**, and stream incremental review deltas (`onlyNewReviews`) — pure HTTP (`<= 256MB` RAM, zero browser) with **stdio + Apify Standby MCP** support.
+# App Store & Google Play Reviews Scraper + Churn Radar MCP (`aurelia-labs/app-release-churn-radar-mcp`)
+
+Extract **PII-scrubbed iOS App Store & Google Play reviews** (`$0.10 / 1K` reviews on Apify cloud, or **100% free locally** via MIT stdio/CLI), tag English complaints deterministically across **7 regression categories**, compare star ratings across **`app_version` releases**, and stream incremental review deltas (`onlyNewReviews`) — pure HTTP (`<= 256MB` RAM, zero browser) with **stdio + Multi-Tenant Apify Standby MCP** support.
 
 ---
 
@@ -47,14 +51,14 @@ Tests enforce floors on the held-out and blind sets (`complaint recall >= 90%`, 
 
 ---
 
-## Pay-Per-Event (PPE) Pricing — Optional Cloud Hosting
+## Pay-Per-Event (PPE) Pricing — `$0.10 / 1K` Reviews (Optional Cloud Hosting)
 
-> **Free MIT Local Edition vs. Optional Cloud:** Running locally via **stdio MCP** (`python -m src.mcp_server`) or **local CLI** (`python -m src.main`) is **100% free and open-source under the [MIT License](https://github.com/tuan10208-prog/app-release-churn-radar-mcp/blob/main/LICENSE)**. Hosted Apify Store execution bills per event as follows:
+> **Free MIT Local Edition vs. Optional Cloud:** Running locally via **stdio MCP** (`python -m src.mcp_server`) or **local CLI** (`python -m src.main`) is **100% free and open-source under the [MIT License](https://github.com/tuan10208-prog/app-release-churn-radar-mcp/blob/main/LICENSE)**. Hosted Apify Store execution bills per event as follows (`$0.10 / 1,000` reviews):
 
 | Event | Price (USD) | Role | When Billed |
 |---|---:|---|---|
 | `apify-actor-start` | `$0.00005` | Synthetic (platform) | Charged once on run start by Apify (never manually charged in code). |
-| `review_extracted` | `$0.0002` | **Primary Event** | Charged per PII-scrubbed review pushed to dataset (`0` on `app_not_found`, `onlyNewReviews` with `0` new, `baselineOnly`, or `upstream_schema_changed`). |
+| `review_extracted` | `$0.0001` (`$0.10 / 1K`) | **Primary Event** | Charged per PII-scrubbed review pushed to dataset or delivered via Standby MCP (`0` on `app_not_found`, `onlyNewReviews` with `0` new, `baselineOnly`, or `upstream_schema_changed`). |
 | `app_radar_synthesized` | `$0.01` | Secondary Event | Charged per app version-comparison radar pushed ONLY when `includeChurnRadar=true` and each compared version has `>= minSamplePerVersion` (default `30`) reviews. |
 
 ---
@@ -80,24 +84,23 @@ Tests enforce floors on the held-out and blind sets (`complaint recall >= 90%`, 
 python -m src.main --ios 324684580 --gp com.spotify.music --max-reviews 20
 ```
 
-### Remote Streamable HTTP MCP (Apify Standby `/mcp`)
+### Remote Streamable HTTP MCP (Multi-Tenant Apify Standby `/mcp`)
 
-**Standby billing is charge-before-deliver.** For the pay-per-event tool `extract_app_reviews_and_churn_radar`:
+The hosted `/mcp` server runs in **stateless `MULTI_TENANT` Standby mode (`256 MB` RAM)**:
 
-- The request **must** carry the `X-Actor-Request-ID` header (Apify sets it). Without it the call is refused up-front with `missing_request_id` — nothing is fetched, charged or returned.
-- Each app's reviews are charged (`review_extracted`, with `request_id`) **before** they are put in the response; the response is truncated to the `charged_count` the platform actually confirmed, after the remaining budget (`ChargingManager` limit and `ACTOR_MAX_TOTAL_CHARGE_USD`) is consulted. Hitting the budget returns the reviews already paid for plus `charge_limit_reached: true`.
-- A radar is delivered only after its own `app_radar_synthesized` charge is confirmed; otherwise it is replaced by `{"radar_status": "charge_limit_reached" | "billing_error"}`.
-- Charge errors are never swallowed: the call returns `isError: true`, `error: billing_error` and **no unpaid data**. `inspect_app_store_metadata` is free.
-- Non-pay-per-event runs (local/dev) are not charged and do not need the header.
+- **Stateless & Isolated Per Caller:** Every `tools/call` executes without reading or mutating Actor KV stores. In `MULTI_TENANT` mode (`ChargingManager.is_multi_tenant == True`), caller budgets are isolated by `X-Actor-Request-ID` on the Apify platform rather than sharing a run-wide `_spent` / `_max_total` cap across tenants.
+- **Charge-Before-Deliver & Idempotency:** For the paid tool `extract_app_reviews_and_churn_radar`, the request **must** carry `X-Actor-Request-ID` (Apify injects it). Without it, the server refuses up-front with `missing_request_id`; if Standby runs on Apify without PPE configured, it fails closed with `billing_misconfigured`. Reviews (`$0.0001` / `$0.10 per 1K`) and radars (`$0.01`) are charged with per-session idempotency keys (`{request_id}:{event}:{seq}`) **before** response delivery, never holding locks across network calls and never manually charging `apify-*` events.
+- **Bounded Concurrency & `O(1)` Control Plane:** `GET /health` (exposing `billing_ready`, `billing_required`, `required`, and `tenancy`), `initialize`, `ping`, and `tools/list` are `O(1)` with zero upstream calls. Concurrent `tools/call` execution is bounded (`BoundedSemaphore(8)`), returning HTTP `503` with `Retry-After: 2` (and zero charges) when all slots are busy.
+- **Free Metadata Tool & Local Dev:** `inspect_app_store_metadata` is always free (`$0.00`). Local dev / stdio / CLI runs without Apify PPE remain free and do not require `X-Actor-Request-ID`.
 
+- **Direct Multi-Tenant Standby Endpoint:** `https://aurelia-labs--app-release-churn-radar-mcp.apify.actor/mcp`
 - **Managed Apify MCP Gateway:** `https://mcp.apify.com?tools=aurelia-labs/app-release-churn-radar-mcp`
-- **Direct Standby Endpoint:** `https://aurelia-labs--app-release-churn-radar-mcp.apify.actor/mcp`
 
 ```json
 {
   "mcpServers": {
     "apify-app-release-churn-radar": {
-      "url": "https://mcp.apify.com?tools=aurelia-labs/app-release-churn-radar-mcp"
+      "url": "https://aurelia-labs--app-release-churn-radar-mcp.apify.actor/mcp"
     }
   }
 }

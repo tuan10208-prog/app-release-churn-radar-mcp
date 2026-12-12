@@ -1,0 +1,70 @@
+{
+  "concurrent_calls": 8,
+  "max_reviews_per_app": 600,
+  "min_reviews_per_call": 600,
+  "total_reviews_delivered": 4800,
+  "all_succeeded": true,
+  "errors": [],
+  "elapsed_secs": 0.654,
+  "baseline_rss_bytes": 34779136,
+  "baseline_rss_mb": 33.17,
+  "peak_rss_bytes": 49258496,
+  "peak_rss_mb": 46.98,
+  "post_gc_rss_mb": 42.34,
+  "rss_limit_mb": 180.0,
+  "peak_exceeds_180mb": false,
+  "recommended_standby_policy": {
+    "desiredRequestsPerActorRun": 4,
+    "maxRequestsPerActorRun": 8
+  },
+  "workers": [
+    {
+      "worker": 0,
+      "http_status": 200,
+      "is_error": false,
+      "reviews_count": 600
+    },
+    {
+      "worker": 1,
+      "http_status": 200,
+      "is_error": false,
+      "reviews_count": 600
+    },
+    {
+      "worker": 2,
+      "http_status": 200,
+      "is_error": false,
+      "reviews_count": 600
+    },
+    {
+      "worker": 3,
+      "http_status": 200,
+      "is_error": false,
+      "reviews_count": 600
+    },
+    {
+      "worker": 4,
+      "http_status": 200,
+      "is_error": false,
+      "reviews_count": 600
+    },
+    {
+      "worker": 5,
+      "http_status": 200,
+      "is_error": false,
+      "reviews_count": 600
+    },
+    {
+      "worker": 6,
+      "http_status": 200,
+      "is_error": false,
+      "reviews_count": 600
+    },
+    {
+      "worker": 7,
+      "http_status": 200,
+      "is_error": false,
+      "reviews_count": 600
+    }
+  ]
+}

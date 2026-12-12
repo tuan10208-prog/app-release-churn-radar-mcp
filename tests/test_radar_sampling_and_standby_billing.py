@@ -24,6 +24,7 @@ from src.http_client import StoreHttpClient, TokenBucketRateLimiter  # noqa: E40
 from src.main import build_standby_http_server  # noqa: E402
 from src.radar import AppExtractionResult, is_rating_unbiased_sample, synthesize_app_churn_radar  # noqa: E402
 from src.security import AppTarget, normalize_app_target  # noqa: E402
+from src.standby_billing import BillingError, StandbyBilling  # noqa: E402
 from tests.test_adapters_mocked import _gp_html, _make_reader, _ocpfdb_wire, _sample_ds5, _sample_gp_review  # noqa: E402
 from tests.test_billing_radar_and_diff import (  # noqa: E402
     _FakeChargeResult,
@@ -179,35 +180,60 @@ class RadarSamplingBiasTests(unittest.TestCase):
 # 2. Standby billing
 # --------------------------------------------------------------------------------------------------------------------
 class _StandbyActor:
-    """Fake Actor with an async charge() that records (event, count, request_id)."""
+    """Fake Actor with an async charge() that records (event, count, request_id, idempotency_key)."""
 
     def __init__(
         self,
         *,
         is_ppe: bool = True,
+        is_multi_tenant: bool = False,
         events: dict[str, Decimal] | None = None,
         charge_impl: Any = None,
     ) -> None:
         self.calls: list[tuple[str, int, str | None]] = []
+        self.detailed_calls: list[tuple[str, int, str | None, str | None]] = []
+        self._is_multi_tenant = is_multi_tenant
         self._pricing = _FakePricingInfo(
             "PAY_PER_EVENT" if is_ppe else "FREE",
             is_ppe,
-            events if events is not None else {"review_extracted": Decimal("0.0002"), "app_radar_synthesized": Decimal("0.01")},
+            events if events is not None else {"review_extracted": Decimal("0.0001"), "app_radar_synthesized": Decimal("0.01")},
         )
         self._charge_impl = charge_impl
         self.log = MagicMock()
 
     def get_charging_manager(self) -> Any:
         pricing = self._pricing
+        is_mt = self._is_multi_tenant
 
         class _CM:
+            is_multi_tenant = is_mt
+
             def get_pricing_info(self_inner) -> Any:  # noqa: N805
                 return pricing
 
         return _CM()
 
-    async def charge(self, event_name: str, *, count: int = 1, request_id: str | None = None) -> Any:
+    async def charge(
+        self,
+        event_name: str,
+        *,
+        count: int = 1,
+        request_id: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> Any:
         self.calls.append((event_name, count, request_id))
+        self.detailed_calls.append((event_name, count, request_id, idempotency_key))
+        if self._charge_impl is not None:
+            return self._charge_impl(event_name, count)
+        return _FakeChargeResult(charged_count=count)
+
+
+class _LegacyStandbyActor(_StandbyActor):
+    """Fake Actor whose charge() does NOT accept idempotency_key (tests _supports_kwarg guard)."""
+
+    async def charge(self, event_name: str, *, count: int = 1, request_id: str | None = None) -> Any:  # type: ignore[override]
+        self.calls.append((event_name, count, request_id))
+        self.detailed_calls.append((event_name, count, request_id, None))
         if self._charge_impl is not None:
             return self._charge_impl(event_name, count)
         return _FakeChargeResult(charged_count=count)
@@ -226,7 +252,14 @@ class _ServerHarness:
         self._thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self._thread.start()
 
-    def call_extract(self, *, request_id: str | None, include_radar: bool = False, max_reviews: int = 100) -> dict[str, Any]:
+    def call_extract(
+        self,
+        *,
+        request_id: str | None,
+        include_radar: bool = False,
+        max_reviews: int = 100,
+        apps: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         body = {
             "jsonrpc": "2.0",
             "id": 1,
@@ -234,7 +267,7 @@ class _ServerHarness:
             "params": {
                 "name": "extract_app_reviews_and_churn_radar",
                 "arguments": {
-                    "apps": [SPOTIFY],
+                    "apps": apps or [SPOTIFY],
                     "maxReviewsPerApp": max_reviews,
                     "includeChurnRadar": include_radar,
                     "minSamplePerVersion": 30,
@@ -299,7 +332,191 @@ class StandbyBillingTests(unittest.TestCase):
             actor.calls,
             [("review_extracted", 60, "req-42"), ("app_radar_synthesized", 1, "req-42")],
         )
+        self.assertEqual(
+            actor.detailed_calls,
+            [
+                ("review_extracted", 60, "req-42", "req-42:review_extracted:1"),
+                ("app_radar_synthesized", 1, "req-42", "req-42:app_radar_synthesized:2"),
+            ],
+        )
         self.assertFalse(out["payload"]["billing"]["charge_limit_reached"])
+
+    def test_idempotency_key_increments_across_apps_in_session_and_skips_legacy_charge(self) -> None:
+        actor = _StandbyActor()
+        out, _ = self._run(
+            actor,
+            _fake_extract(),
+            request_id="req-multi",
+            include_radar=True,
+            apps=[SPOTIFY, {"name": "Slack", "iosAppId": "618783545"}],
+        )
+        self.assertFalse(out["is_error"])
+        self.assertEqual(
+            actor.detailed_calls,
+            [
+                ("review_extracted", 60, "req-multi", "req-multi:review_extracted:1"),
+                ("app_radar_synthesized", 1, "req-multi", "req-multi:app_radar_synthesized:2"),
+                ("review_extracted", 60, "req-multi", "req-multi:review_extracted:3"),
+                ("app_radar_synthesized", 1, "req-multi", "req-multi:app_radar_synthesized:4"),
+            ],
+        )
+
+        # Legacy charge() without idempotency_key parameter must not receive idempotency_key kwarg.
+        legacy = _LegacyStandbyActor()
+        out_leg, _ = self._run(legacy, _fake_extract(), request_id="req-leg", include_radar=False)
+        self.assertFalse(out_leg["is_error"])
+        self.assertEqual(legacy.detailed_calls, [("review_extracted", 60, "req-leg", None)])
+
+    def test_lock_is_not_held_across_actor_charge_network_call(self) -> None:
+        actor = _StandbyActor(is_multi_tenant=True)
+        harness = _ServerHarness(actor)
+        self.addCleanup(harness.close)
+
+        billing_obj = StandbyBilling(
+            actor,
+            harness.loop,
+            required=True,
+            configured_events={"review_extracted", "app_radar_synthesized"},
+            event_prices={"review_extracted": Decimal("0.0001"), "app_radar_synthesized": Decimal("0.01")},
+            max_total_charge_usd=None,
+        )
+
+        lock_free_observations: list[bool] = []
+        in_flight: list[str] = []
+        both_entered = asyncio.Event()
+
+        async def overlapping_charge(
+            event_name: str,
+            *,
+            count: int = 1,
+            request_id: str | None = None,
+            idempotency_key: str | None = None,
+        ) -> Any:
+            acquired = billing_obj._lock.acquire(blocking=False)
+            if acquired:
+                billing_obj._lock.release()
+            lock_free_observations.append(acquired)
+            in_flight.append(str(request_id))
+            if len(in_flight) >= 2:
+                both_entered.set()
+            await asyncio.wait_for(both_entered.wait(), timeout=3.0)
+            return _FakeChargeResult(charged_count=count)
+
+        actor.charge = overlapping_charge  # type: ignore[method-assign]
+
+        results: list[int] = []
+        errors: list[BaseException] = []
+
+        def worker(req_id: str) -> None:
+            try:
+                results.append(billing_obj.charge("review_extracted", 10, req_id))
+            except BaseException as exc:  # noqa: BLE001
+                errors.append(exc)
+
+        t1 = threading.Thread(target=worker, args=("req-c1",))
+        t2 = threading.Thread(target=worker, args=("req-c2",))
+        t1.start()
+        t2.start()
+        t1.join(timeout=5.0)
+        t2.join(timeout=5.0)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(results, [10, 10])
+        self.assertEqual(lock_free_observations, [True, True])
+        self.assertEqual(len(in_flight), 2)
+
+    def test_single_tenant_reserved_budget_and_refund_on_partial_or_error(self) -> None:
+        loop = asyncio.new_event_loop()
+        lt = threading.Thread(target=loop.run_forever, daemon=True)
+        lt.start()
+        self.addCleanup(lambda: (loop.call_soon_threadsafe(loop.stop), lt.join(timeout=5)))
+
+        entered = threading.Event()
+        release = threading.Event()
+        outcomes: list[Any] = [
+            _FakeChargeResult(charged_count=1),  # first call reserves 4, confirms only 1 -> refunds 3!
+            _FakeChargeResult(charged_count=1),
+            RuntimeError("transient error"),  # refunds full reservation
+            _FakeChargeResult(charged_count=4),
+        ]
+
+        def charge_impl(event: str, count: int) -> Any:
+            if not entered.is_set():
+                entered.set()
+                release.wait(timeout=3.0)
+            nxt = outcomes.pop(0)
+            if isinstance(nxt, Exception):
+                raise nxt
+            return nxt
+
+        actor = _StandbyActor(charge_impl=charge_impl)
+        billing = StandbyBilling(
+            actor,
+            loop,
+            required=True,
+            configured_events={"review_extracted", "app_radar_synthesized"},
+            event_prices={"review_extracted": Decimal("0.0001"), "app_radar_synthesized": Decimal("0.01")},
+            max_total_charge_usd=Decimal("0.0005"),  # max 5 reviews total
+        )
+
+        res1: list[int] = []
+        t1 = threading.Thread(target=lambda: res1.append(billing.charge("review_extracted", 4, "req-1")))
+        t1.start()
+        self.assertTrue(entered.wait(timeout=2.0))
+        # While t1 has 4 reserved ($0.0004), t2 asking for 4 can only reserve 1 ($0.0001)!
+        res2 = billing.charge("review_extracted", 4, "req-2")
+        self.assertEqual(res2, 1)
+        release.set()
+        t1.join(timeout=3.0)
+        self.assertEqual(res1, [1])
+
+        # Because t1 confirmed 1 and t2 confirmed 1 (spent=$0.0002), $0.0003 (3 reviews) remains;
+        # next call fails -> refunds all reserved; final call can still charge up to 3.
+        with self.assertRaises(BillingError):
+            billing.charge("review_extracted", 2, "req-3")
+        self.assertEqual(billing.charge("review_extracted", 5, "req-4"), 3)
+
+    def test_multi_tenant_isolates_budget_across_request_ids_and_fails_closed(self) -> None:
+        actor = _StandbyActor(is_multi_tenant=True)
+        # Even if ACTOR_MAX_TOTAL_CHARGE_USD is tiny ($0.0002 = 2 reviews in single-tenant),
+        # in MULTI_TENANT mode _spent/_max_total MUST NOT be shared across request_ids.
+        with patch.dict("os.environ", {"ACTOR_MAX_TOTAL_CHARGE_USD": "0.0002"}):
+            harness = _ServerHarness(actor)
+            self.addCleanup(harness.close)
+            with patch("src.mcp_server.extract_app_reviews", side_effect=_fake_extract()):
+                out_a = harness.call_extract(request_id="tenant-a")
+                out_b = harness.call_extract(request_id="tenant-b")
+                out_missing = harness.call_extract(request_id=None)
+
+        self.assertFalse(out_a["is_error"])
+        self.assertFalse(out_b["is_error"])
+        self.assertEqual(len(out_a["payload"]["apps"][0]["reviews"]), 60)
+        self.assertEqual(len(out_b["payload"]["apps"][0]["reviews"]), 60)
+        self.assertTrue(out_missing["is_error"])
+        self.assertEqual(out_missing["payload"]["error"], "missing_request_id")
+
+        # Direct MT checks: missing request_id, None charge result, and apify-* events all fail closed by exception.
+        mt_none_actor = _StandbyActor(is_multi_tenant=True, charge_impl=lambda e, c: None)
+        mt_billing = StandbyBilling(
+            mt_none_actor,
+            harness.loop,
+            required=True,
+            configured_events={"review_extracted", "app_radar_synthesized"},
+            event_prices={"review_extracted": Decimal("0.0001"), "app_radar_synthesized": Decimal("0.01")},
+            max_total_charge_usd=Decimal("0.0002"),
+        )
+        with self.assertRaises(BillingError) as ctx_id:
+            mt_billing.charge("review_extracted", 1, "")
+        self.assertEqual(ctx_id.exception.code, "missing_request_id")
+
+        with self.assertRaises(BillingError) as ctx_none:
+            mt_billing.charge("review_extracted", 1, "tenant-c")
+        self.assertEqual(ctx_none.exception.code, "billing_failed")
+
+        with self.assertRaises(BillingError) as ctx_apify:
+            mt_billing.charge("apify-actor-start", 1, "tenant-c")
+        self.assertEqual(ctx_apify.exception.code, "forbidden_event")
+        self.assertEqual([c for c in mt_none_actor.calls if c[0].startswith("apify-")], [])
 
     def test_partial_charge_truncates_delivery_to_charged_count_and_withholds_radar(self) -> None:
         def impl(event: str, count: int) -> Any:

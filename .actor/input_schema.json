@@ -35,7 +35,7 @@
     "maxReviewsPerApp": {
       "title": "Max Reviews per App",
       "type": "integer",
-      "description": "Maximum number of normalized reviews to return and bill per app across requested stores (1 to 1000). Default 300 (~150 iOS + 150 Android, max $0.06/app) provides enough version depth for the >=30 reviews/version Churn Radar gate out of the box.",
+      "description": "Maximum number of normalized reviews to return and bill per app across requested stores (1 to 1000). Default 300 (~150 iOS + 150 Android, max $0.03/app) provides enough version depth for the >=30 reviews/version Churn Radar gate out of the box.",
       "default": 300,
       "prefill": 300,
       "minimum": 1,

@@ -1,0 +1,24 @@
+{
+  "tenancy": "MULTI_TENANT",
+  "memoryMbytes": 256,
+  "idleTimeoutSecs": 30,
+  "desiredRequestsPerActorRun": 4,
+  "maxRequestsPerActorRun": 8,
+  "disableStandbyFieldsOverride": true,
+  "shouldPassActorInput": false,
+  "smoke_call": {
+    "tool": "extract_app_reviews_and_churn_radar",
+    "arguments": {
+      "apps": [
+        {
+          "name": "Spotify",
+          "iosAppId": "324684580",
+          "googlePlayId": "com.spotify.music"
+        }
+      ],
+      "countries": ["us"],
+      "maxReviewsPerApp": 20,
+      "includeChurnRadar": false
+    }
+  }
+}

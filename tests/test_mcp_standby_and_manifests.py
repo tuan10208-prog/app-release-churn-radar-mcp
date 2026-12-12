@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from scripts.publish_apify_ppe import (  # noqa: E402
+    _IGNORED_FILE_NAMES,
     collect_actor_source_files,
     main as publish_main,
     publish_actor,
@@ -75,13 +76,26 @@ class McpStandbyAndManifestTests(unittest.TestCase):
         self.assertEqual(errors, [], f"Bundle validation errors: {errors}")
 
         actor_json = json.loads((ROOT / ".actor" / "actor.json").read_text(encoding="utf-8"))
+        self.assertEqual(actor_json["title"], "App Store & Google Play Reviews Scraper + Churn Radar MCP")
         self.assertLessEqual(len(actor_json["title"]), 63)
+        self.assertEqual(actor_json["seoTitle"], "App Store & Google Play Reviews Scraper | $0.10/1K & MCP")
         self.assertLessEqual(len(actor_json["seoTitle"]), 60)
+        self.assertEqual(actor_json["categories"], ["BUSINESS", "MARKETING", "MCP_SERVERS"])
         self.assertLessEqual(len(actor_json["seoDescription"]), 155)
         self.assertTrue(actor_json["seoDescription"].endswith("."))
         self.assertEqual(actor_json["defaultRunOptions"]["memoryMbytes"], 256)
         self.assertTrue(actor_json["usesStandbyMode"])
         self.assertEqual(actor_json["webServerMcpPath"], "/mcp")
+
+        ppe_json = json.loads((ROOT / ".actor" / "pay_per_event.json").read_text(encoding="utf-8"))
+        self.assertEqual(ppe_json["review_extracted"]["eventPriceUsd"], 0.0001)
+
+        req_txt = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("apify>=4.3.0,<5", req_txt)
+
+        icon_path = ROOT / "assets" / "icon.png"
+        self.assertTrue(icon_path.is_file())
+        self.assertTrue(icon_path.read_bytes().startswith(b"\x89PNG"))
 
         input_schema = json.loads((ROOT / ".actor" / "input_schema.json").read_text(encoding="utf-8"))
         example_input = json.loads((ROOT / ".actor" / "example_run_input.json").read_text(encoding="utf-8"))
@@ -94,7 +108,11 @@ class McpStandbyAndManifestTests(unittest.TestCase):
 
         readme_text = (ROOT / "README.md").read_text(encoding="utf-8")
         self.assertIn("https://github.com/tuan10208-prog/app-release-churn-radar-mcp/blob/main/LICENSE", readme_text)
+        self.assertIn("https://raw.githubusercontent.com/tuan10208-prog/app-release-churn-radar-mcp/main/assets/icon.png", readme_text)
+        self.assertIn("$0.10", readme_text)
+        self.assertIn("MULTI_TENANT", readme_text)
         self.assertNotIn("](LICENSE)", readme_text)
+        self.assertNotIn("](./", readme_text)
 
         smoke_apps = json.loads((ROOT / ".actor" / "smoke_apps.json").read_text(encoding="utf-8"))
         self.assertEqual(len(smoke_apps["apps"]), 5)
@@ -110,7 +128,9 @@ class McpStandbyAndManifestTests(unittest.TestCase):
             or "templates/github-workflows/publish-mcp.yml" in src_names,
             f"Expected workflow manifest in source bundle, got: {sorted(src_names)}",
         )
+        self.assertIn("WAR_ROOM_SPEC_*.md", _IGNORED_FILE_NAMES)
         self.assertNotIn("WAR_ROOM_SPEC.md", src_names)
+        self.assertNotIn("WAR_ROOM_SPEC_actor3-standby-multitenant-20261212.md", src_names)
         self.assertNotIn("COMMERCIAL_VIABILITY_AUDIT.json", src_names)
 
         rc = publish_main(["--dry-run"])

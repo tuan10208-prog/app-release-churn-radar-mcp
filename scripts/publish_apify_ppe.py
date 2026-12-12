@@ -3,7 +3,7 @@
 
 Default mode is ``--dry-run`` (zero external network calls). Passing ``--execute`` pushes
 SOURCE_FILES, builds the Actor, configures PPE pricing (``apify-actor-start`` $0.00005
-synthetic, ``review_extracted`` $0.0002 primary, ``app_radar_synthesized`` $0.01), runs the
+synthetic, ``review_extracted`` $0.0001 primary, ``app_radar_synthesized`` $0.01), runs the
 5-app smoke suite requiring >=4/5 apps succeeding with >=1 review each, and only then enables
 ``isPublic=True`` when ``--make-public`` is specified.
 """
@@ -14,6 +14,7 @@ import argparse
 import ast
 from datetime import datetime, timezone
 from datetime import timedelta
+import fnmatch
 import json
 import os
 from pathlib import Path
@@ -23,7 +24,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 
-DEFAULT_CATEGORIES = ["AGENTS", "DEVELOPER_TOOLS", "ANALYTICS"]
+DEFAULT_CATEGORIES = ["BUSINESS", "MARKETING", "MCP_SERVERS"]
 EXPECTED_REMOTE_URL = "https://mcp.apify.com?tools=aurelia-labs/app-release-churn-radar-mcp"
 EXPECTED_SERVER_NAME = "io.github.tuan10208-prog/app-release-churn-radar-mcp"
 
@@ -44,6 +45,7 @@ _IGNORED_FILE_NAMES = frozenset(
         ".env",
         "COMMERCIAL_VIABILITY_AUDIT.json",
         "WAR_ROOM_SPEC.md",
+        "WAR_ROOM_SPEC_*.md",
         "WAR_ROOM_SPEC_app-release-churn-radar-mcp.md",
     }
 )
@@ -189,8 +191,8 @@ def validate_publish_bundle(root: Path) -> list[str]:
     if start_ev.get("eventPriceUsd") != 0.00005 or start_ev.get("isOneTimeEvent") is not True:
         errors.append("pay_per_event.json apify-actor-start must have eventPriceUsd=0.00005 and isOneTimeEvent=true")
     rev_ev = ppe_cfg.get("review_extracted") or {}
-    if rev_ev.get("eventPriceUsd") != 0.0002 or rev_ev.get("isPrimaryEvent") is not True:
-        errors.append("pay_per_event.json review_extracted must have eventPriceUsd=0.0002 and isPrimaryEvent=true")
+    if rev_ev.get("eventPriceUsd") != 0.0001 or rev_ev.get("isPrimaryEvent") is not True:
+        errors.append("pay_per_event.json review_extracted must have eventPriceUsd=0.0001 and isPrimaryEvent=true")
     rad_ev = ppe_cfg.get("app_radar_synthesized") or {}
     if rad_ev.get("eventPriceUsd") != 0.01 or rad_ev.get("isPrimaryEvent") is not False:
         errors.append("pay_per_event.json app_radar_synthesized must have eventPriceUsd=0.01 and isPrimaryEvent=false")
@@ -238,7 +240,11 @@ def collect_actor_source_files(root: Path) -> list[dict[str, str]]:
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in _IGNORED_DIR_NAMES)
         for fname in sorted(filenames):
-            if fname in _IGNORED_FILE_NAMES or fname.endswith(".pyc"):
+            if (
+                fname in _IGNORED_FILE_NAMES
+                or any(fnmatch.fnmatchcase(fname, pat) for pat in _IGNORED_FILE_NAMES if "*" in pat)
+                or fname.endswith(".pyc")
+            ):
                 continue
             full = Path(dirpath) / fname
             rel = full.relative_to(root).as_posix()
@@ -318,7 +324,7 @@ def build_actor_payloads(root: Path, *, categories: list[str] | None = None) -> 
         "seo_description": str(actor_cfg["seoDescription"]),
         "version_number": ver_num,
         "build_tag": build_tag,
-        "categories": categories or list(DEFAULT_CATEGORIES),
+        "categories": categories or list(actor_cfg.get("categories") or DEFAULT_CATEGORIES),
         "uses_standby_mode": bool(actor_cfg.get("usesStandbyMode", True)),
         "web_server_mcp_path": str(actor_cfg.get("webServerMcpPath") or "/mcp"),
         "default_run_build": str(run_opts.get("build") or build_tag),
