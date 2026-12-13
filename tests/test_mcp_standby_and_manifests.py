@@ -78,7 +78,7 @@ class McpStandbyAndManifestTests(unittest.TestCase):
         actor_json = json.loads((ROOT / ".actor" / "actor.json").read_text(encoding="utf-8"))
         self.assertEqual(actor_json["title"], "App Store & Google Play Reviews Scraper + Churn Radar MCP")
         self.assertLessEqual(len(actor_json["title"]), 63)
-        self.assertEqual(actor_json["seoTitle"], "App Store & Google Play Reviews Scraper | $0.10/1K & MCP")
+        self.assertEqual(actor_json["seoTitle"], "Google Play & App Store Reviews Scraper | $0.10/1K MCP")
         self.assertLessEqual(len(actor_json["seoTitle"]), 60)
         self.assertEqual(actor_json["categories"], ["BUSINESS", "MARKETING", "MCP_SERVERS"])
         self.assertLessEqual(len(actor_json["seoDescription"]), 155)
