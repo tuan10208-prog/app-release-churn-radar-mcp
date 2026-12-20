@@ -4,9 +4,9 @@
 
 # App Store & Google Play Reviews Scraper + Churn Radar MCP (`aurelia-labs/app-release-churn-radar-mcp`)
 
-[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-tuan10208-prog-app-release-churn-radar-mcp-25fac989/badge.svg)](https://www.tensorblock.co/mcp/servers/github-tuan10208-prog-app-release-churn-radar-mcp-25fac989)
-
 Extract **PII-scrubbed iOS App Store & Google Play reviews** (`$0.10 / 1K` reviews on Apify cloud, or **100% free locally** via MIT stdio/CLI), tag English complaints deterministically across **7 regression categories**, compare star ratings across **`app_version` releases**, and stream incremental review deltas (`onlyNewReviews`) — pure HTTP (`<= 256MB` RAM, zero browser) with **stdio + Multi-Tenant Apify Standby MCP** support.
+
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-tuan10208-prog-app-release-churn-radar-mcp-25fac989/badge.svg)](https://www.tensorblock.co/mcp/servers/github-tuan10208-prog-app-release-churn-radar-mcp-25fac989)
 
 ---
 
